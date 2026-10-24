@@ -7,6 +7,7 @@ import {
     TbDeviceFloppy,
     TbCopy,
     TbCheck,
+    TbArrowsRightLeft,
 } from "react-icons/tb";
 import { ProjectItem } from "@/lib/fireabase/projectService";
 import { ProjectCalculationRecord } from "@/lib/fireabase/projectCalculationService";
@@ -27,6 +28,7 @@ interface CalculatorCalculationBarProps {
     onSelectCalculation: (calc: ProjectCalculationRecord) => void;
     onNewBlank: () => void;
     onDeleteCalculation: (calcId: string, calcName: string, e: React.MouseEvent) => void;
+    onOpenMoveModal?: () => void;
 
     hasUnsavedChanges: boolean;
     isSaving: boolean;
@@ -48,6 +50,7 @@ export default function CalculatorCalculationBar({
     onSelectCalculation,
     onNewBlank,
     onDeleteCalculation,
+    onOpenMoveModal,
 
     hasUnsavedChanges,
     isSaving,
@@ -146,6 +149,20 @@ export default function CalculatorCalculationBar({
                             >
                                 <TbCopy size={15} />
                                 <span>Farklı Kaydet</span>
+                            </button>
+                        )}
+
+                        {/* Move / Reassign to Project Button */}
+                        {onOpenMoveModal && projects.length > 1 && (
+                            <button
+                                type="button"
+                                onClick={onOpenMoveModal}
+                                disabled={isSaving}
+                                className={`${styles.btnBase} ${styles.btnMove}`}
+                                title="Bu hesabı başka bir projeye taşı veya kopyala"
+                            >
+                                <TbArrowsRightLeft size={15} />
+                                <span>Projeye Taşı</span>
                             </button>
                         )}
 

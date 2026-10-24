@@ -164,6 +164,24 @@
     cursor: not-allowed;
 }
 
+.btnMove {
+    background: rgba(16, 185, 129, 0.08);
+    border: 1px solid rgba(16, 185, 129, 0.28);
+    color: #34d399;
+}
+
+.btnMove:hover:not(:disabled) {
+    background: rgba(16, 185, 129, 0.18);
+    border-color: #10b981;
+    color: #ffffff;
+    transform: translateY(-1px);
+}
+
+.btnMove:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
 /* STATUS CHIPS */
 .statusChip {
     display: inline-flex;

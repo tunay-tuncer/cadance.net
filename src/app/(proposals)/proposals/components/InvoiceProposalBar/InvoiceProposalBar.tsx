@@ -10,6 +10,7 @@ import {
     TbFileDownload,
     TbTrash,
     TbEdit,
+    TbArrowsRightLeft,
 } from "react-icons/tb";
 import { MdWorkOutline } from "react-icons/md";
 import { ProjectItem } from "@/lib/fireabase/projectService";
@@ -36,6 +37,7 @@ interface InvoiceProposalBarProps {
     onSave: () => void;
     onSaveAsNew: () => void;
     onDeleteInvoice: (invoiceId: string, name: string) => void;
+    onOpenMoveModal?: () => void;
     onImportFromCalculator?: () => void;
     hasCalculatorItems?: boolean;
 
@@ -59,6 +61,7 @@ export default function InvoiceProposalBar({
     onSave,
     onSaveAsNew,
     onDeleteInvoice,
+    onOpenMoveModal,
     onImportFromCalculator,
     hasCalculatorItems = false,
     isSaving = false,
@@ -186,6 +189,20 @@ export default function InvoiceProposalBar({
                             >
                                 <TbCopy size={15} />
                                 <span>Farklı Kaydet</span>
+                            </button>
+                        )}
+
+                        {/* Move / Reassign to Project Button */}
+                        {onOpenMoveModal && projects.length > 1 && (
+                            <button
+                                type="button"
+                                onClick={onOpenMoveModal}
+                                disabled={isSaving}
+                                className={`${styles.btnBase} ${styles.btnMove}`}
+                                title="Bu teklifi başka bir projeye taşı veya kopyala"
+                            >
+                                <TbArrowsRightLeft size={15} />
+                                <span>Projeye Taşı</span>
                             </button>
                         )}
 

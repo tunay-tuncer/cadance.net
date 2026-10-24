@@ -19,8 +19,10 @@ import {
     addProjectCalculation,
     updateProjectCalculation,
     deleteProjectCalculation,
+    moveProjectCalculation,
 } from "@/lib/fireabase/projectCalculationService";
 import { calculateCalculationTotals } from "../../utils/calculatorMath";
+import MoveCalculationModal from "./MoveCalculationModal/MoveCalculationModal";
 import {
     MdWorkOutline,
     MdFormatListNumbered,
@@ -64,6 +66,8 @@ export default function InvoiceCalculatorCard() {
     const [isSaving, setIsSaving] = useState<boolean>(false);
     const [saveSuccess, setSaveSuccess] = useState<boolean>(false);
     const saveSuccessTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+    const [isMoveModalOpen, setIsMoveModalOpen] = useState<boolean>(false);
+    const pendingMovedCalculationIdRef = useRef<string | null>(null);
 
     // 3. Target Profit & Tax Mode State (for active calculation)
     const [targetProfit, setTargetProfit] = useState<number>(0);
@@ -160,15 +164,39 @@ export default function InvoiceCalculatorCard() {
 
     // Reset loadedProjectIdRef when selectedProjectId changes
     useEffect(() => {
-        loadedProjectIdRef.current = "";
+        if (!pendingMovedCalculationIdRef.current) {
+            loadedProjectIdRef.current = "";
+        }
     }, [selectedProjectId]);
 
     // Auto-select latest calculation ONLY when project calculations are first loaded or project changes
     useEffect(() => {
         if (!selectedProjectId) return;
 
+        // If a calculation was just moved/reassigned to this project, latch onto it
+        if (pendingMovedCalculationIdRef.current) {
+            const movedCalc = calculations.find((c) => c.id === pendingMovedCalculationIdRef.current);
+            if (movedCalc) {
+                pendingMovedCalculationIdRef.current = null;
+                loadedProjectIdRef.current = selectedProjectId;
+                setSelectedCalculationId(movedCalc.id);
+                setActiveCalculationName(movedCalc.name);
+                setTargetProfit(movedCalc.targetProfit || 0);
+                setTargetProfitInput(movedCalc.targetProfit > 0 ? movedCalc.targetProfit.toLocaleString("tr-TR") : "");
+                setUseGrossUp(Boolean(movedCalc.useGrossUp));
+                setWorkItems(movedCalc.items || []);
+                setHasUnsavedChanges(false);
+                return;
+            }
+        }
+
         // Only auto-load if we haven't loaded the initial calculation for this project yet
         if (loadedProjectIdRef.current !== selectedProjectId) {
+            if (pendingMovedCalculationIdRef.current) {
+                // Moving in progress; wait for target calculations snapshot
+                return;
+            }
+
             if (calculations.length > 0) {
                 loadedProjectIdRef.current = selectedProjectId;
                 const latest = calculations[0];
@@ -552,6 +580,66 @@ export default function InvoiceCalculatorCard() {
         }
     };
 
+    // Calculation totals for display and transfer
+    const calculationTotals = useMemo(() => {
+        return calculateCalculationTotals(workItems, targetProfit, isProjectBilled, useGrossUp);
+    }, [workItems, targetProfit, isProjectBilled, useGrossUp]);
+
+    // Move / Reassign Calculation to another project
+    const handleMoveCalculation = async (targetProjectId: string, isCopy: boolean) => {
+        if (!user?.uid || !selectedProjectId || !targetProjectId) return;
+        const targetProject = projects.find((p) => p.id === targetProjectId);
+        if (!targetProject) return;
+
+        setIsSaving(true);
+        try {
+            const totals = calculateCalculationTotals(workItems, targetProfit, isProjectBilled, useGrossUp);
+            const calcName = activeCalculationName.trim() || `${targetProject.name} - Hesap Planı`;
+
+            const newDocId = await moveProjectCalculation(
+                user.uid,
+                selectedProjectId,
+                targetProjectId,
+                selectedCalculationId,
+                {
+                    projectId: targetProjectId,
+                    projectName: targetProject.name,
+                    name: calcName,
+                    targetProfit,
+                    useGrossUp,
+                    items: workItems,
+                    totalRawCost: totals.totalRawCost,
+                    effectiveProfit: totals.effectiveProfit,
+                    totalOfferedPrice: totals.totalOfferedPrice,
+                    itemCount: workItems.length,
+                },
+                isCopy
+            );
+
+            // Set ref to ensure we select this calculation when target project's calculations snapshot arrives
+            pendingMovedCalculationIdRef.current = newDocId;
+            loadedProjectIdRef.current = targetProjectId;
+
+            // Switch to target project
+            setSelectedProjectId(targetProjectId);
+            setSelectedCalculationId(newDocId);
+            setActiveCalculationName(calcName);
+            setHasUnsavedChanges(false);
+            setIsMoveModalOpen(false);
+
+            setSaveSuccess(true);
+            if (saveSuccessTimeoutRef.current) clearTimeout(saveSuccessTimeoutRef.current);
+            saveSuccessTimeoutRef.current = setTimeout(() => {
+                setSaveSuccess(false);
+            }, 3000);
+        } catch (error) {
+            console.error("Error moving calculation:", error);
+            alert("Hesap aktarılırken bir hata oluştu. Lütfen tekrar deneyin.");
+        } finally {
+            setIsSaving(false);
+        }
+    };
+
     return (
         <div className={styles.calculatorCard}>
             {/* TOP MANAGEMENT BAR: PROJECT SELECTION, CALCULATION SELECTOR, NAME & ACTIONS */}
@@ -574,6 +662,7 @@ export default function InvoiceCalculatorCard() {
                 onSelectCalculation={handleSelectCalculation}
                 onNewBlank={handleNewBlankCalculation}
                 onDeleteCalculation={handleDeleteCalculation}
+                onOpenMoveModal={() => setIsMoveModalOpen(true)}
                 hasUnsavedChanges={hasUnsavedChanges}
                 isSaving={isSaving}
                 saveSuccess={saveSuccess}
@@ -1214,6 +1303,21 @@ export default function InvoiceCalculatorCard() {
                     </button>
                 </div>
             )}
+
+            {/* MODAL: MOVE CALCULATION TO ANOTHER PROJECT */}
+            <MoveCalculationModal
+                isOpen={isMoveModalOpen}
+                onClose={() => setIsMoveModalOpen(false)}
+                currentProjectId={selectedProjectId}
+                currentProjectName={selectedProject?.name || ""}
+                calculationName={activeCalculationName || "Hesap Planı"}
+                itemCount={workItems.length}
+                totalRawCost={calculationTotals.totalRawCost}
+                totalOfferedPrice={calculationTotals.totalOfferedPrice}
+                projects={projects}
+                isSaving={isSaving}
+                onConfirmMove={handleMoveCalculation}
+            />
         </div>
     );
 }

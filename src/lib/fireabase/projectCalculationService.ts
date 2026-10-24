@@ -240,3 +240,71 @@ export const deleteProjectCalculation = async (
         throw error;
     }
 };
+
+/**
+ * Move or duplicate a calculation scenario from one project to another.
+ * Preserves all work items, descriptions, raw costs, billable flags, and profit configurations.
+ */
+export const moveProjectCalculation = async (
+    userId: string,
+    sourceProjectId: string,
+    targetProjectId: string,
+    calculationId: string | null,
+    input: NewProjectCalculationInput,
+    isCopy: boolean = false
+): Promise<string> => {
+    if (!userId || !targetProjectId) {
+        throw new Error("Missing userId or targetProjectId for calculation transfer");
+    }
+
+    try {
+        const calculationsRef = collection(
+            db,
+            "users",
+            userId,
+            "projects",
+            targetProjectId,
+            CALCULATIONS_SUBCOLLECTION
+        );
+
+        // Update projectId property on each individual work item to point to the new project
+        const updatedItems = (input.items || []).map((item) => ({
+            ...item,
+            projectId: targetProjectId,
+        }));
+
+        const docRef = await addDoc(calculationsRef, {
+            projectId: targetProjectId,
+            projectName: input.projectName || "",
+            name: input.name.trim() || "Hesap",
+            targetProfit: Number(input.targetProfit) || 0,
+            useGrossUp: Boolean(input.useGrossUp),
+            totalRawCost: Number(input.totalRawCost) || 0,
+            effectiveProfit: Number(input.effectiveProfit) || 0,
+            totalOfferedPrice: Number(input.totalOfferedPrice) || 0,
+            itemCount: updatedItems.length,
+            items: updatedItems,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+        });
+
+        // If moving (not copying) and source exists in another project, delete from source
+        if (!isCopy && sourceProjectId && calculationId && sourceProjectId !== targetProjectId) {
+            const sourceDocRef = doc(
+                db,
+                "users",
+                userId,
+                "projects",
+                sourceProjectId,
+                CALCULATIONS_SUBCOLLECTION,
+                calculationId
+            );
+            await deleteDoc(sourceDocRef);
+        }
+
+        return docRef.id;
+    } catch (error) {
+        console.error("Error moving project calculation:", error);
+        throw error;
+    }
+};

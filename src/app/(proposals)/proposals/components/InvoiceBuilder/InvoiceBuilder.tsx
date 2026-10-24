@@ -14,6 +14,7 @@ import {
     addProjectInvoice,
     updateProjectInvoice,
     deleteProjectInvoice,
+    moveProjectInvoice,
 } from "@/lib/fireabase/projectInvoiceService";
 import {
     subscribeToProjectWorkItems,
@@ -30,6 +31,7 @@ import {
 import InvoiceForm from "../InvoiceForm/InvoiceForm";
 import InvoiceProposalBar from "../InvoiceProposalBar/InvoiceProposalBar";
 import ImportCalculationModal from "../ImportCalculationModal/ImportCalculationModal";
+import MoveProposalModal from "../MoveProposalModal/MoveProposalModal";
 import {
     InvoiceData,
     InvoiceItem,
@@ -81,6 +83,8 @@ export default function InvoiceBuilder() {
     const [calculatorWorkItems, setCalculatorWorkItems] = useState<InvoiceWorkItem[]>([]);
     const [calculations, setCalculations] = useState<ProjectCalculationRecord[]>([]);
     const [isImportModalOpen, setIsImportModalOpen] = useState<boolean>(false);
+    const [isMoveModalOpen, setIsMoveModalOpen] = useState<boolean>(false);
+    const pendingMovedInvoiceIdRef = useRef<string | null>(null);
 
     // Subscribe to User Projects
     useEffect(() => {
@@ -179,6 +183,22 @@ export default function InvoiceBuilder() {
     useEffect(() => {
         if (!selectedProjectId) return;
 
+        // If a proposal was just moved/reassigned to this project, latch onto it
+        if (pendingMovedInvoiceIdRef.current) {
+            const movedInvoice = invoices.find((inv) => inv.id === pendingMovedInvoiceIdRef.current);
+            if (movedInvoice) {
+                pendingMovedInvoiceIdRef.current = null;
+                previousProjectIdRef.current = selectedProjectId;
+                setSelectedInvoiceId(movedInvoice.id);
+                setActiveProposalName(movedInvoice.name);
+                if (movedInvoice.data) {
+                    setInvoiceData(movedInvoice.data);
+                }
+                setHasUnsavedChanges(false);
+                return;
+            }
+        }
+
         // If a specific invoiceId is passed in URL query and matching invoice exists in current project
         if (
             urlInvoiceId &&
@@ -201,6 +221,11 @@ export default function InvoiceBuilder() {
 
         // When switching to a different project
         if (previousProjectIdRef.current !== selectedProjectId) {
+            if (pendingMovedInvoiceIdRef.current) {
+                // Moving in progress; hold current form state until snapshot arrives
+                return;
+            }
+
             previousProjectIdRef.current = selectedProjectId;
 
             // If project has saved proposals, we'll select the latest one once loaded
@@ -447,7 +472,68 @@ export default function InvoiceBuilder() {
         }
     };
 
-    // 6. Optional: Import Work Items from Selected Calculation
+    // 6. Move / Reassign Proposal to another project
+    const handleMoveProposal = async (targetProjectId: string, isCopy: boolean) => {
+        if (!user?.uid || !selectedProjectId || !targetProjectId) return;
+        const targetProject = projects.find((p) => p.id === targetProjectId);
+        if (!targetProject) return;
+
+        const totalFormatted = calculateTotal(invoiceData.items);
+        const proposalName =
+            activeProposalName.trim() ||
+            invoiceData.documentTitle.trim() ||
+            `${targetProject.name} Teklifi`;
+
+        setIsSaving(true);
+        try {
+            const newDocId = await moveProjectInvoice(
+                user.uid,
+                selectedProjectId,
+                targetProjectId,
+                selectedInvoiceId,
+                {
+                    projectId: targetProjectId,
+                    projectName: targetProject.name,
+                    name: proposalName,
+                    invoiceNumber: invoiceData.invoiceNumber,
+                    totalAmount: totalFormatted,
+                    itemCount: invoiceData.items.length,
+                    isBilled: invoiceData.isBilled,
+                    data: invoiceData,
+                },
+                isCopy
+            );
+
+            // Set pending invoice ref to ensure we stay on this proposal when target invoices load
+            pendingMovedInvoiceIdRef.current = newDocId;
+            previousProjectIdRef.current = targetProjectId;
+            handledUrlInvoiceIdRef.current = newDocId;
+
+            // Switch to target project
+            setSelectedProjectId(targetProjectId);
+            setSelectedInvoiceId(newDocId);
+            setActiveProposalName(proposalName);
+            setHasUnsavedChanges(false);
+            setIsMoveModalOpen(false);
+            triggerSaveSuccess();
+
+            // Seamlessly update browser URL without page reload
+            if (typeof window !== "undefined") {
+                window.history.replaceState(
+                    null,
+                    "",
+                    `/proposals?projectId=${targetProjectId}&invoiceId=${newDocId}`
+                );
+            }
+        } catch (error) {
+            console.error("Error moving proposal:", error);
+            alert("Teklif aktarılırken bir hata oluştu. Lütfen tekrar deneyin.");
+        } finally {
+            setIsSaving(false);
+        }
+    };
+
+    // 7. Optional: Import Work Items from Selected Calculation
     const handleSelectCalculationForImport = (calc: ProjectCalculationRecord) => {
         const isProjectBilled = Boolean(selectedProject?.isBilled);
         const profitMap = calculateProfitPricesExplicit(
@@ -531,6 +617,7 @@ export default function InvoiceBuilder() {
                 onSave={handleSave}
                 onSaveAsNew={handleSaveAsNew}
                 onDeleteInvoice={handleDeleteInvoice}
+                onOpenMoveModal={() => setIsMoveModalOpen(true)}
                 onImportFromCalculator={() => setIsImportModalOpen(true)}
                 hasCalculatorItems={displayCalculations.length > 0}
                 isSaving={isSaving}
@@ -561,6 +648,20 @@ export default function InvoiceBuilder() {
                 isProjectBilled={Boolean(selectedProject?.isBilled)}
                 calculations={displayCalculations}
                 onSelectCalculation={handleSelectCalculationForImport}
+            />
+
+            {/* MODAL: MOVE / REASSIGN PROPOSAL TO ANOTHER PROJECT */}
+            <MoveProposalModal
+                isOpen={isMoveModalOpen}
+                onClose={() => setIsMoveModalOpen(false)}
+                currentProjectId={selectedProjectId}
+                currentProjectName={selectedProject?.name || ""}
+                proposalName={activeProposalName || invoiceData.documentTitle || "Teklif"}
+                itemCount={invoiceData.items.length}
+                totalAmount={calculateTotal(invoiceData.items)}
+                projects={projects}
+                isSaving={isSaving}
+                onConfirmMove={handleMoveProposal}
             />
         </div>
     );

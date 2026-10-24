@@ -182,6 +182,14 @@ const Navbar = ({ currencySlot }: NavbarProps) => {
                         EMAILS
                     </Link>
                 )}
+                {user && (
+                    <Link
+                        href={"https://furniture.cadance.net/"}
+
+                    >
+                        FURNITURE
+                    </Link>
+                )}
             </div>
 
             {/* Render the pre-rendered Server Component slot if user is logged in (desktop) */}
@@ -293,6 +301,16 @@ const Navbar = ({ currencySlot }: NavbarProps) => {
                             >
                                 <MdMailOutline size={18} className={styles.mobileLinkIcon} />
                                 <span>EMAILS</span>
+                            </Link>
+                        )}
+                        {user && (
+                            <Link
+                                href={"https://furniture.cadance.net/"}
+                                className={`${styles.mobileNavLink} ${pathname?.startsWith("/mail") ? styles.activeMobileLink : ""}`}
+                                onClick={() => setIsMobileMenuOpen(false)}
+                            >
+                                <MdMailOutline size={18} className={styles.mobileLinkIcon} />
+                                <span>FURNITURE</span>
                             </Link>
                         )}
                     </div>

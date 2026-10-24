@@ -1,3 +1,4 @@
+import "@/lib/pdf/patchReactPdfFont";
 import { Page, Image, Text, View, Font, Document, StyleSheet } from "@react-pdf/renderer";
 import { InvoiceData, calculateTotal, formatDisplayDate } from "../../types/invoice";
 

@@ -4,6 +4,7 @@ import {
     updateDoc,
     deleteDoc,
     doc,
+    getDoc,
     query,
     orderBy,
     onSnapshot,
@@ -210,4 +211,93 @@ export const deleteProjectInvoice = async (
     );
 
     await deleteDoc(docRef);
+};
+
+/**
+ * Move or duplicate a proposal from one project to another.
+ * Preserves all proposal line items, pricing, notes, and metadata.
+ */
+export const moveProjectInvoice = async (
+    userId: string,
+    sourceProjectId: string,
+    targetProjectId: string,
+    invoiceId: string | null,
+    input?: Partial<NewProjectInvoiceInput>,
+    isCopy: boolean = false
+): Promise<string> => {
+    if (!userId || !targetProjectId) {
+        throw new Error("Missing userId or targetProjectId for invoice transfer");
+    }
+
+    let payloadData: NewProjectInvoiceInput;
+
+    if (input && input.data && input.name) {
+        payloadData = input as NewProjectInvoiceInput;
+    } else if (sourceProjectId && invoiceId) {
+        const sourceDocRef = doc(
+            db,
+            "users",
+            userId,
+            "projects",
+            sourceProjectId,
+            INVOICES_SUBCOLLECTION,
+            invoiceId
+        );
+        const sourceSnap = await getDoc(sourceDocRef);
+        if (!sourceSnap.exists()) {
+            throw new Error("Source proposal document does not exist");
+        }
+        const data = sourceSnap.data();
+        payloadData = {
+            projectId: targetProjectId,
+            projectName: input?.projectName || data.projectName || "",
+            name: input?.name || data.name || "İsimsiz Teklif",
+            invoiceNumber: input?.invoiceNumber || data.invoiceNumber || "",
+            totalAmount: input?.totalAmount || data.totalAmount || "0,00",
+            itemCount: typeof data.itemCount === "number" ? data.itemCount : (data.data?.items?.length || 0),
+            isBilled: Boolean(input?.isBilled ?? data.isBilled),
+            data: data.data,
+        };
+    } else {
+        throw new Error("Insufficient data to move proposal");
+    }
+
+    // 1. Add to target project invoices collection
+    const targetInvoicesRef = collection(
+        db,
+        "users",
+        userId,
+        "projects",
+        targetProjectId,
+        INVOICES_SUBCOLLECTION
+    );
+
+    const docRef = await addDoc(targetInvoicesRef, {
+        projectId: targetProjectId,
+        projectName: payloadData.projectName || "",
+        name: payloadData.name.trim() || "İsimsiz Teklif",
+        invoiceNumber: payloadData.invoiceNumber || "",
+        totalAmount: payloadData.totalAmount || "0,00",
+        itemCount: payloadData.itemCount || 0,
+        isBilled: Boolean(payloadData.isBilled),
+        data: payloadData.data,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+    });
+
+    // 2. If it's a move (not copy) and source doc exists in another project, delete from source project
+    if (!isCopy && sourceProjectId && invoiceId && sourceProjectId !== targetProjectId) {
+        const sourceDocRef = doc(
+            db,
+            "users",
+            userId,
+            "projects",
+            sourceProjectId,
+            INVOICES_SUBCOLLECTION,
+            invoiceId
+        );
+        await deleteDoc(sourceDocRef);
+    }
+
+    return docRef.id;
 };
