@@ -149,9 +149,17 @@ const styles = StyleSheet.create({
         width: "30%",
         paddingRight: 6,
     },
+    colTitleWide: {
+        width: "32%",
+        paddingRight: 8,
+    },
     colDesc: {
         width: "44%",
         paddingRight: 6,
+    },
+    colDescWide: {
+        width: "60%",
+        paddingRight: 0,
     },
     colPrice: {
         width: "18%",
@@ -263,6 +271,7 @@ export const MyDocument = ({ data }: DocumentProps) => {
     const logoUrl =
         "https://res.cloudinary.com/dabmjz0xr/image/upload/v1774878670/LogoBluePNG_ul26pj.png";
     const totalAmount = calculateTotal(data.items);
+    const showOnlyTotal = Boolean(data.showOnlyTotal);
 
     return (
         <Document>
@@ -327,15 +336,17 @@ export const MyDocument = ({ data }: DocumentProps) => {
                         <View style={styles.colNo}>
                             <Text style={styles.thText}>No</Text>
                         </View>
-                        <View style={styles.colTitle}>
+                        <View style={showOnlyTotal ? styles.colTitleWide : styles.colTitle}>
                             <Text style={styles.thText}>Hizmet / Kalem</Text>
                         </View>
-                        <View style={styles.colDesc}>
+                        <View style={showOnlyTotal ? styles.colDescWide : styles.colDesc}>
                             <Text style={styles.thText}>Açıklama</Text>
                         </View>
-                        <View style={styles.colPrice}>
-                            <Text style={styles.thText}>Tutar</Text>
-                        </View>
+                        {!showOnlyTotal && (
+                            <View style={styles.colPrice}>
+                                <Text style={styles.thText}>Tutar</Text>
+                            </View>
+                        )}
                     </View>
 
                     {data.items && data.items.length > 0 ? (
@@ -359,21 +370,23 @@ export const MyDocument = ({ data }: DocumentProps) => {
                                             {item.itemNumber || String(index + 1).padStart(2, "0")}
                                         </Text>
                                     </View>
-                                    <View style={styles.colTitle}>
+                                    <View style={showOnlyTotal ? styles.colTitleWide : styles.colTitle}>
                                         <Text style={styles.tdTextTitle}>
                                             {item.title || "—"}
                                         </Text>
                                     </View>
-                                    <View style={styles.colDesc}>
+                                    <View style={showOnlyTotal ? styles.colDescWide : styles.colDesc}>
                                         <Text style={styles.tdTextDesc}>
                                             {item.description || "—"}
                                         </Text>
                                     </View>
-                                    <View style={styles.colPrice}>
-                                        <Text style={styles.tdTextPrice}>
-                                            {formattedPrice}
-                                        </Text>
-                                    </View>
+                                    {!showOnlyTotal && (
+                                        <View style={styles.colPrice}>
+                                            <Text style={styles.tdTextPrice}>
+                                                {formattedPrice}
+                                            </Text>
+                                        </View>
+                                    )}
                                 </View>
                             );
                         })

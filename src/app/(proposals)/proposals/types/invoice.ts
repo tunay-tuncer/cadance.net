@@ -14,6 +14,7 @@ export interface InvoiceData {
     clientEmail: string;
     clientAddress: string;
     isBilled: boolean;
+    showOnlyTotal?: boolean;
     items: InvoiceItem[];
     notes: string;
 }
@@ -26,6 +27,7 @@ export const initialInvoiceData: InvoiceData = {
     clientEmail: "proje@ornekinsaat.com",
     clientAddress: "Büyükdere Cad. No: 124, Şişli / İstanbul",
     isBilled: true,
+    showOnlyTotal: false,
     items: [
         {
             id: "1",

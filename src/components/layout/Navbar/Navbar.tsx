@@ -12,6 +12,9 @@ import {
     MdAttachMoney,
     MdWorkOutline,
     MdMailOutline,
+    MdChair,
+    MdArchitecture,
+    MdApps,
 } from "react-icons/md";
 import { BsPiggyBank } from "react-icons/bs";
 import { TbCalculator, TbFileInvoice } from "react-icons/tb";
@@ -32,11 +35,15 @@ const Navbar = ({ currencySlot }: NavbarProps) => {
     const [isMobileMenuOpen, setIsMobileMenuOpen] = useState<boolean>(false);
     const [isproposalsDropdownOpen, setIsproposalsDropdownOpen] = useState<boolean>(false);
     const [isMobileproposalsOpen, setIsMobileproposalsOpen] = useState<boolean>(false);
+    const [isCadanceDropdownOpen, setIsCadanceDropdownOpen] = useState<boolean>(false);
+    const [isMobileCadanceOpen, setIsMobileCadanceOpen] = useState<boolean>(false);
     const navRef = useRef<HTMLElement>(null);
     const dropdownTimerRef = useRef<NodeJS.Timeout | null>(null);
+    const cadanceDropdownTimerRef = useRef<NodeJS.Timeout | null>(null);
 
     const handleMouseEnterproposals = () => {
         if (dropdownTimerRef.current) clearTimeout(dropdownTimerRef.current);
+        setIsCadanceDropdownOpen(false);
         setIsproposalsDropdownOpen(true);
     };
 
@@ -46,9 +53,30 @@ const Navbar = ({ currencySlot }: NavbarProps) => {
         }, 150);
     };
 
-    // Close mobile menu on pathname change
+    const handleMouseEnterCadance = () => {
+        if (cadanceDropdownTimerRef.current) clearTimeout(cadanceDropdownTimerRef.current);
+        setIsproposalsDropdownOpen(false);
+        setIsCadanceDropdownOpen(true);
+    };
+
+    const handleMouseLeaveCadance = () => {
+        cadanceDropdownTimerRef.current = setTimeout(() => {
+            setIsCadanceDropdownOpen(false);
+        }, 150);
+    };
+
+    useEffect(() => {
+        return () => {
+            if (dropdownTimerRef.current) clearTimeout(dropdownTimerRef.current);
+            if (cadanceDropdownTimerRef.current) clearTimeout(cadanceDropdownTimerRef.current);
+        };
+    }, []);
+
+    // Close mobile menu and dropdowns on pathname change
     useEffect(() => {
         setIsMobileMenuOpen(false);
+        setIsproposalsDropdownOpen(false);
+        setIsCadanceDropdownOpen(false);
     }, [pathname]);
 
     // Close when clicking outside navbar or on Escape key
@@ -56,16 +84,20 @@ const Navbar = ({ currencySlot }: NavbarProps) => {
         const handleClickOutside = (event: MouseEvent) => {
             if (navRef.current && !navRef.current.contains(event.target as Node)) {
                 setIsMobileMenuOpen(false);
+                setIsproposalsDropdownOpen(false);
+                setIsCadanceDropdownOpen(false);
             }
         };
 
         const handleKeyDown = (event: KeyboardEvent) => {
             if (event.key === "Escape") {
                 setIsMobileMenuOpen(false);
+                setIsproposalsDropdownOpen(false);
+                setIsCadanceDropdownOpen(false);
             }
         };
 
-        if (isMobileMenuOpen) {
+        if (isMobileMenuOpen || isproposalsDropdownOpen || isCadanceDropdownOpen) {
             document.addEventListener("mousedown", handleClickOutside);
             document.addEventListener("keydown", handleKeyDown);
         }
@@ -74,7 +106,7 @@ const Navbar = ({ currencySlot }: NavbarProps) => {
             document.removeEventListener("mousedown", handleClickOutside);
             document.removeEventListener("keydown", handleKeyDown);
         };
-    }, [isMobileMenuOpen]);
+    }, [isMobileMenuOpen, isproposalsDropdownOpen, isCadanceDropdownOpen]);
 
     return (
         <nav className={styles.navBar} ref={navRef}>
@@ -183,12 +215,59 @@ const Navbar = ({ currencySlot }: NavbarProps) => {
                     </Link>
                 )}
                 {user && (
-                    <Link
-                        href={"https://furniture.cadance.net/"}
-
+                    <div
+                        className={styles.proposalsDropdownWrapper}
+                        onMouseEnter={handleMouseEnterCadance}
+                        onMouseLeave={handleMouseLeaveCadance}
                     >
-                        FURNITURE
-                    </Link>
+                        <button
+                            type="button"
+                            className={styles.navDropdownTrigger}
+                            onClick={() => {
+                                setIsproposalsDropdownOpen(false);
+                                setIsCadanceDropdownOpen((prev) => !prev);
+                            }}
+                            aria-expanded={isCadanceDropdownOpen}
+                        >
+                            <span>CADANCE</span>
+                            <FaChevronDown
+                                size={9}
+                                className={`${styles.dropdownChevron} ${isCadanceDropdownOpen ? styles.dropdownChevronOpen : ""
+                                    }`}
+                            />
+                        </button>
+
+                        {isCadanceDropdownOpen && (
+                            <div className={styles.proposalsDropdownMenu}>
+                                <a
+                                    href="https://furniture.cadance.net/"
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className={styles.dropdownItem}
+                                    onClick={() => setIsCadanceDropdownOpen(false)}
+                                >
+                                    <MdChair size={18} className={styles.dropdownItemIcon} />
+                                    <div className={styles.dropdownItemText}>
+                                        <span className={styles.dropdownItemTitle}>CADANCE FURNITURE</span>
+                                        <span className={styles.dropdownItemDesc}>furniture.cadance.net</span>
+                                    </div>
+                                </a>
+                                <a
+                                    href="https://plan.cadance.net/"
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className={styles.dropdownItem}
+                                    onClick={() => setIsCadanceDropdownOpen(false)}
+                                >
+                                    <MdArchitecture size={18} className={styles.dropdownItemIcon} />
+                                    <div className={styles.dropdownItemText}>
+                                        <span className={styles.dropdownItemTitle}>CADANCE PLAN</span>
+                                        <span className={styles.dropdownItemDesc}>plan.cadance.net</span>
+                                    </div>
+                                </a>
+                            </div>
+                        )}
+                    </div>
                 )}
             </div>
 
@@ -304,14 +383,49 @@ const Navbar = ({ currencySlot }: NavbarProps) => {
                             </Link>
                         )}
                         {user && (
-                            <Link
-                                href={"https://furniture.cadance.net/"}
-                                className={`${styles.mobileNavLink} ${pathname?.startsWith("/mail") ? styles.activeMobileLink : ""}`}
-                                onClick={() => setIsMobileMenuOpen(false)}
-                            >
-                                <MdMailOutline size={18} className={styles.mobileLinkIcon} />
-                                <span>FURNITURE</span>
-                            </Link>
+                            <div className={styles.mobileCollapsibleWrapper}>
+                                <button
+                                    type="button"
+                                    className={`${styles.mobileNavLink} ${styles.mobileCollapsibleTrigger}`}
+                                    onClick={() => setIsMobileCadanceOpen((prev) => !prev)}
+                                    aria-expanded={isMobileCadanceOpen}
+                                >
+                                    <div className={styles.mobileCollapsibleTitle}>
+                                        <MdApps size={18} className={styles.mobileLinkIcon} />
+                                        <span>CADANCE</span>
+                                    </div>
+                                    <FaChevronDown
+                                        size={11}
+                                        className={`${styles.dropdownChevron} ${isMobileCadanceOpen ? styles.dropdownChevronOpen : ""
+                                            }`}
+                                    />
+                                </button>
+
+                                {isMobileCadanceOpen && (
+                                    <div className={styles.mobileSubLinks}>
+                                        <a
+                                            href="https://furniture.cadance.net/"
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            className={styles.mobileSubNavLink}
+                                            onClick={() => setIsMobileMenuOpen(false)}
+                                        >
+                                            <MdChair size={16} />
+                                            <span>CADANCE FURNITURE</span>
+                                        </a>
+                                        <a
+                                            href="https://plan.cadance.net/"
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            className={styles.mobileSubNavLink}
+                                            onClick={() => setIsMobileMenuOpen(false)}
+                                        >
+                                            <MdArchitecture size={16} />
+                                            <span>CADANCE PLAN</span>
+                                        </a>
+                                    </div>
+                                )}
+                            </div>
                         )}
                     </div>
 

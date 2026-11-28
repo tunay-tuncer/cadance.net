@@ -119,6 +119,51 @@ export default function InvoiceForm({
                     </div>
                 </div>
 
+                {/* 2.5. FİYAT GÖSTERİMİ (KALEM BAZLI vs YALNIZCA TOPLAM) */}
+                <div className={styles.sectionGroup}>
+                    <span className={styles.groupLabel}>Fiyat Gösterimi</span>
+                    <div className={styles.radioGroup}>
+                        <label
+                            className={`${styles.radioCard} ${
+                                !data.showOnlyTotal ? styles.radioCardActive : ""
+                            }`}
+                        >
+                            <input
+                                type="radio"
+                                name="showOnlyTotal"
+                                checked={!data.showOnlyTotal}
+                                onChange={() => onChange("showOnlyTotal", false)}
+                                className={styles.radioInput}
+                            />
+                            <div className={styles.radioTextWrapper}>
+                                <span className={styles.radioTitle}>Kalem Bazlı Tutarlar</span>
+                                <span className={styles.radioSubtitle}>
+                                    Her kalemin yanında kendi tutarı gösterilir
+                                </span>
+                            </div>
+                        </label>
+                        <label
+                            className={`${styles.radioCard} ${
+                                data.showOnlyTotal ? styles.radioCardActive : ""
+                            }`}
+                        >
+                            <input
+                                type="radio"
+                                name="showOnlyTotal"
+                                checked={Boolean(data.showOnlyTotal)}
+                                onChange={() => onChange("showOnlyTotal", true)}
+                                className={styles.radioInput}
+                            />
+                            <div className={styles.radioTextWrapper}>
+                                <span className={styles.radioTitle}>Yalnızca Toplam Tutar</span>
+                                <span className={styles.radioSubtitle}>
+                                    PDF&apos;te kalem tutarları gizlenir, sadece genel toplam gösterilir
+                                </span>
+                            </div>
+                        </label>
+                    </div>
+                </div>
+
                 {/* 3. MÜŞTERİ BİLGİLERİ */}
                 <div className={styles.sectionGroup}>
                     <span className={styles.groupLabel}>Müşteri Bilgileri</span>
@@ -208,7 +253,12 @@ export default function InvoiceForm({
                                         />
                                     </div>
                                     <div className={styles.field}>
-                                        <label className={styles.fieldLabel}>Fiyat (₺)</label>
+                                        <label className={styles.fieldLabel}>
+                                            Fiyat (₺)
+                                            {data.showOnlyTotal && (
+                                                <span className={styles.hiddenPdfHint}> · PDF&apos;te gizli</span>
+                                            )}
+                                        </label>
                                         <input
                                             type="text"
                                             value={item.price}

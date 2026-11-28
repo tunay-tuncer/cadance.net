@@ -117,6 +117,12 @@
     color: #d4d4d8;
 }
 
+.hiddenPdfHint {
+    font-size: 0.675rem;
+    font-weight: 500;
+    color: #71717a;
+}
+
 .input {
     width: 100%;
     padding: 0.55rem 0.75rem;

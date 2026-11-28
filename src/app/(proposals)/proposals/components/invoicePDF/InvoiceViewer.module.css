@@ -42,6 +42,44 @@
     margin: 0;
 }
 
+.headerBadges {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.updatingBadge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: 0.72rem;
+    font-weight: 500;
+    padding: 0.22rem 0.6rem;
+    background: rgba(59, 130, 246, 0.12);
+    border: 1px solid rgba(59, 130, 246, 0.25);
+    border-radius: 20px;
+    color: #93c5fd;
+}
+
+.updatingDot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #60a5fa;
+    animation: pulseDot 1s ease-in-out infinite;
+}
+
+@keyframes pulseDot {
+    0%, 100% {
+        opacity: 0.35;
+        transform: scale(0.85);
+    }
+    50% {
+        opacity: 1;
+        transform: scale(1.1);
+    }
+}
+
 .badge {
     font-size: 0.75rem;
     font-weight: 600;
@@ -53,10 +91,11 @@
 }
 
 .viewerBody {
+    position: relative;
     flex: 1;
     width: 100%;
     height: 100%;
-    min-height: 0;
+    min-height: 480px;
     display: flex;
     flex-direction: column;
     overflow: hidden;
@@ -69,6 +108,42 @@
     min-height: 480px;
     border: none;
     flex: 1;
+}
+
+.pdfIframe {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    border: none;
+    background: #18181b;
+}
+
+.pdfIframeActive {
+    z-index: 2;
+    pointer-events: auto;
+}
+
+.pdfIframeStandby {
+    z-index: 1;
+    pointer-events: none;
+}
+
+.initialLoadingOverlay {
+    position: absolute;
+    inset: 0;
+    z-index: 3;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 1.25rem;
+    background: #18181b;
+}
+
+.errorText {
+    color: #f87171;
+    font-size: 0.9rem;
 }
 
 .loadingWrapper {

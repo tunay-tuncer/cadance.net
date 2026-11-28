@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import styles from "./NotesCard.module.css";
 import BaseCard from "@/components/ui/BaseCard/BaseCard";
 import { useAuth } from "@/context/AuthContext";
@@ -10,6 +10,7 @@ import {
     HiOutlinePencilSquare,
     HiOutlineCheck,
     HiOutlineXMark,
+    HiOutlineClipboardDocument,
 } from "react-icons/hi2";
 import {
     NoteItem,
@@ -29,6 +30,21 @@ const NotesCard = () => {
     // Edit State
     const [editingId, setEditingId] = useState<string | null>(null);
     const [editingText, setEditingText] = useState<string>("");
+
+    // Copy feedback state per note
+    const [copyStatusById, setCopyStatusById] = useState<
+        Record<string, { status: "copied" | "failed"; message: string }>
+    >({});
+    const copyTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
+    const lastAnnouncementRef = useRef<string>("");
+
+    useEffect(() => {
+        const timers = copyTimersRef.current;
+        return () => {
+            timers.forEach((timer) => clearTimeout(timer));
+            timers.clear();
+        };
+    }, []);
 
     useEffect(() => {
         if (!user?.uid) {
@@ -91,6 +107,66 @@ const NotesCard = () => {
         } catch (error) {
             console.error("Not silinirken hata oluştu:", error);
         }
+    };
+
+    const legacyCopyText = (text: string): boolean => {
+        const previousFocus = document.activeElement as HTMLElement | null;
+        const field = document.createElement("textarea");
+        field.value = text;
+        field.setAttribute("readonly", "");
+        field.style.cssText = "position:fixed;inset-block-start:0;opacity:0";
+        document.body.append(field);
+        field.select();
+        try {
+            return document.execCommand("copy");
+        } finally {
+            field.remove();
+            previousFocus?.focus({ preventScroll: true });
+        }
+    };
+
+    const handleCopyNote = async (item: NoteItem) => {
+        const text = item.note;
+        if (!text) return;
+
+        let ok = false;
+        try {
+            if (navigator.clipboard?.writeText) {
+                await navigator.clipboard.writeText(text);
+                ok = true;
+            } else {
+                ok = legacyCopyText(text);
+            }
+        } catch {
+            ok = legacyCopyText(text);
+        }
+
+        const existingTimer = copyTimersRef.current.get(item.id);
+        if (existingTimer) {
+            clearTimeout(existingTimer);
+        }
+
+        let message = ok ? "Copied" : "Copy failed";
+        if (message === lastAnnouncementRef.current) {
+            message += "\u00A0";
+        }
+        lastAnnouncementRef.current = message;
+
+        setCopyStatusById((prev) => ({
+            ...prev,
+            [item.id]: { status: ok ? "copied" : "failed", message },
+        }));
+
+        const timer = setTimeout(() => {
+            setCopyStatusById((prev) => {
+                const next = { ...prev };
+                delete next[item.id];
+                return next;
+            });
+            copyTimersRef.current.delete(item.id);
+        }, 2000);
+
+        copyTimersRef.current.set(item.id, timer);
     };
 
     return (
@@ -202,22 +278,55 @@ const NotesCard = () => {
 
                                     <div className={styles.noteFooter}>
                                         <span className={styles.noteDate}>{item.createdAt}</span>
-                                        <div className={styles.cardActions}>
+                                        <div
+                                            className={`${styles.cardActions} ${copyStatusById[item.id] ? styles.cardActionsVisible : ""}`}
+                                        >
+                                            <span className={styles.copyWrapper}>
+                                                <button
+                                                    type="button"
+                                                    className={`${styles.cardActionBtn} ${styles.copyBtn} ${copyStatusById[item.id]?.status === "copied" ? styles.copyBtnCopied : ""} ${copyStatusById[item.id]?.status === "failed" ? styles.copyBtnFailed : ""}`}
+                                                    onClick={() => handleCopyNote(item)}
+                                                    aria-label="Copy note to clipboard"
+                                                    title={
+                                                        copyStatusById[item.id]?.status === "copied"
+                                                            ? "Copied"
+                                                            : copyStatusById[item.id]?.status === "failed"
+                                                                ? "Copy failed"
+                                                                : "Copy note"
+                                                    }
+                                                    data-copied={copyStatusById[item.id]?.status === "copied" ? "" : undefined}
+                                                    data-failed={copyStatusById[item.id]?.status === "failed" ? "" : undefined}
+                                                >
+                                                    {copyStatusById[item.id]?.status === "copied" ? (
+                                                        <HiOutlineCheck aria-hidden="true" />
+                                                    ) : (
+                                                        <HiOutlineClipboardDocument aria-hidden="true" />
+                                                    )}
+                                                </button>
+                                                <span
+                                                    className={`${styles.copyTip} ${copyStatusById[item.id] ? styles.copyTipVisible : ""} ${copyStatusById[item.id]?.status === "failed" ? styles.copyTipFailed : ""}`}
+                                                    role="status"
+                                                >
+                                                    {copyStatusById[item.id]?.message ?? ""}
+                                                </span>
+                                            </span>
                                             <button
                                                 type="button"
                                                 className={styles.cardActionBtn}
                                                 onClick={() => handleStartEdit(item)}
                                                 aria-label="Edit note"
+                                                title="Edit note"
                                             >
-                                                <HiOutlinePencilSquare />
+                                                <HiOutlinePencilSquare aria-hidden="true" />
                                             </button>
                                             <button
                                                 type="button"
                                                 className={`${styles.cardActionBtn} ${styles.deleteBtn}`}
                                                 onClick={() => handleDeleteNote(item.id)}
                                                 aria-label="Delete note"
+                                                title="Delete note"
                                             >
-                                                <HiOutlineTrash />
+                                                <HiOutlineTrash aria-hidden="true" />
                                             </button>
                                         </div>
                                     </div>

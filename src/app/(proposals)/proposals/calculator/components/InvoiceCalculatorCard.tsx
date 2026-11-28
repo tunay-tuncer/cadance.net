@@ -39,6 +39,9 @@ import {
     MdSearch,
     MdTrendingUp,
     MdInfoOutline,
+    MdDragIndicator,
+    MdKeyboardArrowUp,
+    MdKeyboardArrowDown,
 } from "react-icons/md";
 import { TbCalculator, TbReceiptTax } from "react-icons/tb";
 import CalculatorCalculationBar from "./CalculatorCalculationBar";
@@ -48,6 +51,13 @@ import styles from "./InvoiceCalculatorCard.module.css";
 
 const formatCurrency = (amount: number): string => {
     return `₺${Math.round(amount).toLocaleString("tr-TR")}`;
+};
+
+const renumberWorkItems = (items: InvoiceWorkItem[]): InvoiceWorkItem[] => {
+    return items.map((item, idx) => ({
+        ...item,
+        number: String(idx + 1).padStart(2, "0"),
+    }));
 };
 
 export default function InvoiceCalculatorCard() {
@@ -97,6 +107,11 @@ export default function InvoiceCalculatorCard() {
     const [editDescription, setEditDescription] = useState<string>("");
     const [editRawCost, setEditRawCost] = useState<string>("");
     const [editCanBeBilled, setEditCanBeBilled] = useState<boolean>(true);
+
+    // 8. Drag & Drop Reorder State
+    const [draggedItemId, setDraggedItemId] = useState<string | null>(null);
+    const [dragOverItemId, setDragOverItemId] = useState<string | null>(null);
+    const [dragOverPosition, setDragOverPosition] = useState<"above" | "below" | null>(null);
 
     // Subscribe to user projects
     useEffect(() => {
@@ -415,10 +430,86 @@ export default function InvoiceCalculatorCard() {
         setHasUnsavedChanges(true);
     };
 
-    // Delete item
+    // Delete item (renumbers remaining items sequentially)
     const handleDelete = (id: string) => {
-        setWorkItems((prev) => prev.filter((item) => item.id !== id));
+        setWorkItems((prev) => renumberWorkItems(prev.filter((item) => item.id !== id)));
         setHasUnsavedChanges(true);
+    };
+
+    // Reorder Helpers (Drag-and-Drop + Up/Down controls)
+    const isFilterActive = searchQuery.trim().length > 0 || billableFilter !== "ALL";
+    const canReorder = !isFilterActive && editingItemId === null && !isAddingRow && workItems.length > 1;
+
+    const handleMoveItem = (itemId: string, direction: -1 | 1) => {
+        if (!canReorder) return;
+        const index = workItems.findIndex((item) => item.id === itemId);
+        const targetIndex = index + direction;
+        if (index === -1 || targetIndex < 0 || targetIndex >= workItems.length) {
+            return;
+        }
+        const next = [...workItems];
+        const [moved] = next.splice(index, 1);
+        next.splice(targetIndex, 0, moved);
+        setWorkItems(renumberWorkItems(next));
+        setHasUnsavedChanges(true);
+    };
+
+    const handleDragStart = (e: React.DragEvent<HTMLTableRowElement>, itemId: string) => {
+        if (!canReorder) {
+            e.preventDefault();
+            return;
+        }
+        setDraggedItemId(itemId);
+        e.dataTransfer.effectAllowed = "move";
+        e.dataTransfer.setData("text/plain", itemId);
+    };
+
+    const handleDragOver = (e: React.DragEvent<HTMLTableRowElement>, targetItemId: string) => {
+        if (!canReorder || !draggedItemId || draggedItemId === targetItemId) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = "move";
+
+        const rect = e.currentTarget.getBoundingClientRect();
+        const midY = rect.top + rect.height / 2;
+        const position: "above" | "below" = e.clientY < midY ? "above" : "below";
+
+        if (dragOverItemId !== targetItemId || dragOverPosition !== position) {
+            setDragOverItemId(targetItemId);
+            setDragOverPosition(position);
+        }
+    };
+
+    const handleDrop = (e: React.DragEvent<HTMLTableRowElement>, targetItemId: string) => {
+        e.preventDefault();
+        const sourceId = draggedItemId || e.dataTransfer.getData("text/plain");
+        const position = dragOverPosition || "above";
+
+        setDraggedItemId(null);
+        setDragOverItemId(null);
+        setDragOverPosition(null);
+
+        if (!canReorder || !sourceId || sourceId === targetItemId) return;
+
+        const fromIndex = workItems.findIndex((item) => item.id === sourceId);
+        if (fromIndex === -1) return;
+
+        const next = [...workItems];
+        const [moved] = next.splice(fromIndex, 1);
+        const targetIndex = next.findIndex((item) => item.id === targetItemId);
+        if (targetIndex === -1) return;
+
+        const insertIndex = position === "below" ? targetIndex + 1 : targetIndex;
+        if (insertIndex === fromIndex) return;
+
+        next.splice(insertIndex, 0, moved);
+        setWorkItems(renumberWorkItems(next));
+        setHasUnsavedChanges(true);
+    };
+
+    const handleDragEnd = () => {
+        setDraggedItemId(null);
+        setDragOverItemId(null);
+        setDragOverPosition(null);
     };
 
     // Calculation Management Handlers
@@ -939,7 +1030,7 @@ export default function InvoiceCalculatorCard() {
                     <table className={styles.tableContainer}>
                         <thead>
                             <tr>
-                                <th className={styles.tableHeaderCell} style={{ width: "70px" }}>
+                                <th className={styles.tableHeaderCell} style={{ width: "112px" }}>
                                     <div className={styles.headerCellContent}>
                                         <MdFormatListNumbered size={14} />
                                         <span>No</span>
@@ -1185,10 +1276,66 @@ export default function InvoiceCalculatorCard() {
                                         );
                                     }
 
+                                    const itemIndex = workItems.findIndex((w) => w.id === item.id);
+                                    const isDragging = draggedItemId === item.id;
+                                    const isDragOverAbove = dragOverItemId === item.id && dragOverPosition === "above";
+                                    const isDragOverBelow = dragOverItemId === item.id && dragOverPosition === "below";
+
                                     return (
-                                        <tr key={item.id} className={styles.tableRow}>
+                                        <tr
+                                            key={item.id}
+                                            draggable={canReorder}
+                                            onDragStart={(e) => handleDragStart(e, item.id)}
+                                            onDragOver={(e) => handleDragOver(e, item.id)}
+                                            onDrop={(e) => handleDrop(e, item.id)}
+                                            onDragEnd={handleDragEnd}
+                                            className={`${styles.tableRow} ${canReorder ? styles.draggableRow : ""} ${isDragging ? styles.draggingRow : ""} ${isDragOverAbove ? styles.dragOverAbove : ""} ${isDragOverBelow ? styles.dragOverBelow : ""}`}
+                                        >
                                             <td className={`${styles.tableCell} ${styles.cellNo}`}>
-                                                {item.number}
+                                                <div className={styles.noCellWrapper}>
+                                                    <span
+                                                        className={`${styles.dragHandle} ${!canReorder ? styles.dragHandleDisabled : ""}`}
+                                                        title={
+                                                            isFilterActive
+                                                                ? "Sıralamayı değiştirmek için aramayı/filtreyi temizleyin"
+                                                                : "Sıralamak için sürükleyin"
+                                                        }
+                                                        aria-hidden="true"
+                                                    >
+                                                        <MdDragIndicator size={16} />
+                                                    </span>
+                                                    <span className={styles.noNumberText}>{item.number}</span>
+                                                    <div className={styles.reorderArrows}>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => handleMoveItem(item.id, -1)}
+                                                            disabled={!canReorder || itemIndex <= 0}
+                                                            className={styles.reorderArrowBtn}
+                                                            title={
+                                                                isFilterActive
+                                                                    ? "Sıralamayı değiştirmek için aramayı/filtreyi temizleyin"
+                                                                    : "Yukarı taşı"
+                                                            }
+                                                            aria-label="Yukarı taşı"
+                                                        >
+                                                            <MdKeyboardArrowUp size={15} />
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => handleMoveItem(item.id, 1)}
+                                                            disabled={!canReorder || itemIndex >= workItems.length - 1}
+                                                            className={styles.reorderArrowBtn}
+                                                            title={
+                                                                isFilterActive
+                                                                    ? "Sıralamayı değiştirmek için aramayı/filtreyi temizleyin"
+                                                                    : "Aşağı taşı"
+                                                            }
+                                                            aria-label="Aşağı taşı"
+                                                        >
+                                                            <MdKeyboardArrowDown size={15} />
+                                                        </button>
+                                                    </div>
+                                                </div>
                                             </td>
                                             <td className={`${styles.tableCell} ${styles.cellTitle}`}>
                                                 {item.name}

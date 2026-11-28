@@ -252,14 +252,16 @@ export default function InvoiceBuilder() {
         }
     }, [selectedProjectId, invoices, selectedProject, urlInvoiceId]);
 
-    // Debounce PDF re-render to ensure silky smooth typing in form inputs
+    // Debounce PDF re-render so typing smoothly batches changes instead of rebuilding on every keystroke
     useEffect(() => {
         const timer = setTimeout(() => {
             setDebouncedData(invoiceData);
-        }, 250);
+        }, 700);
 
         return () => clearTimeout(timer);
     }, [invoiceData]);
+
+    const isPreviewPending = invoiceData !== debouncedData;
 
     // Project change handler
     const handleSelectProject = (projectId: string) => {
@@ -637,7 +639,7 @@ export default function InvoiceBuilder() {
                 />
 
                 {/* Component 2: Rendered PDF Viewer receiving input values */}
-                <InvoiceViewer data={debouncedData} />
+                <InvoiceViewer data={debouncedData} isPendingUpdate={isPreviewPending} />
             </div>
 
             {/* MODAL: SELECT CALCULATION TO IMPORT */}
