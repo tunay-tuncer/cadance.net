@@ -19,6 +19,92 @@
     gap: 0.85rem;
 }
 
+/* EXPORT FEEDBACK NOTICE */
+.exportNoticeBanner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.6rem 0.9rem;
+    border-radius: 10px;
+    font-size: 0.75rem;
+    font-weight: 500;
+    line-height: 1.4;
+    flex-shrink: 0;
+}
+
+.exportNoticeContent {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.exportNoticeSuccess {
+    background: rgba(16, 185, 129, 0.12);
+    border: 1px solid rgba(16, 185, 129, 0.3);
+    color: #6ee7b7;
+}
+
+.exportNoticeInfo {
+    background: rgba(59, 130, 246, 0.12);
+    border: 1px solid rgba(59, 130, 246, 0.3);
+    color: #93c5fd;
+}
+
+.exportNoticeError {
+    background: rgba(239, 68, 68, 0.12);
+    border: 1px solid rgba(239, 68, 68, 0.3);
+    color: #fca5a5;
+}
+
+.exportNoticeActions {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-shrink: 0;
+}
+
+.exportNoticeActionLink {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.25rem 0.65rem;
+    border-radius: 6px;
+    background: rgba(16, 185, 129, 0.2);
+    border: 1px solid rgba(16, 185, 129, 0.45);
+    color: #ecfdf5;
+    font-size: 0.72rem;
+    font-weight: 600;
+    text-decoration: none;
+    white-space: nowrap;
+    transition: all 0.15s ease;
+}
+
+.exportNoticeActionLink:hover {
+    background: rgba(16, 185, 129, 0.35);
+    border-color: #34d399;
+    color: #ffffff;
+}
+
+.exportNoticeClose {
+    background: transparent;
+    border: none;
+    color: inherit;
+    opacity: 0.75;
+    cursor: pointer;
+    padding: 2px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 4px;
+    flex-shrink: 0;
+    transition: opacity 0.15s ease, background-color 0.15s ease;
+}
+
+.exportNoticeClose:hover {
+    opacity: 1;
+    background: rgba(255, 255, 255, 0.1);
+}
+
 /* HEADER */
 .headerArea {
     display: flex;

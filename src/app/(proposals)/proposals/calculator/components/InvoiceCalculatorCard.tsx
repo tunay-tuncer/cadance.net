@@ -22,6 +22,12 @@ import {
     moveProjectCalculation,
 } from "@/lib/fireabase/projectCalculationService";
 import { calculateCalculationTotals } from "../../utils/calculatorMath";
+import {
+    exportCalculatorToExcel,
+    exportCalculatorToGoogleSheets,
+    exportCalculatorToCsv,
+    SpreadsheetExportMode,
+} from "../../utils/calculatorExport";
 import MoveCalculationModal from "./MoveCalculationModal/MoveCalculationModal";
 import {
     MdWorkOutline,
@@ -113,6 +119,28 @@ export default function InvoiceCalculatorCard() {
     const [dragOverItemId, setDragOverItemId] = useState<string | null>(null);
     const [dragOverPosition, setDragOverPosition] = useState<"above" | "below" | null>(null);
 
+    // 9. Export State, Linked Google Sheets & Toast Notice
+    const [googleSheetFullId, setGoogleSheetFullId] = useState<string>("");
+    const [googleSheetFullUrl, setGoogleSheetFullUrl] = useState<string>("");
+    const [googleSheetClientId, setGoogleSheetClientId] = useState<string>("");
+    const [googleSheetClientUrl, setGoogleSheetClientUrl] = useState<string>("");
+    const [isExporting, setIsExporting] = useState<boolean>(false);
+    const [exportNotice, setExportNotice] = useState<{
+        type: "success" | "info" | "error";
+        message: string;
+        actionUrl?: string;
+        actionLabel?: string;
+    } | null>(null);
+    const exportNoticeTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+    useEffect(() => {
+        return () => {
+            if (exportNoticeTimeoutRef.current) {
+                clearTimeout(exportNoticeTimeoutRef.current);
+            }
+        };
+    }, []);
+
     // Subscribe to user projects
     useEffect(() => {
         if (!user?.uid) {
@@ -200,6 +228,10 @@ export default function InvoiceCalculatorCard() {
                 setTargetProfitInput(movedCalc.targetProfit > 0 ? movedCalc.targetProfit.toLocaleString("tr-TR") : "");
                 setUseGrossUp(Boolean(movedCalc.useGrossUp));
                 setWorkItems(movedCalc.items || []);
+                setGoogleSheetFullId(movedCalc.googleSheetFullId || "");
+                setGoogleSheetFullUrl(movedCalc.googleSheetFullUrl || "");
+                setGoogleSheetClientId(movedCalc.googleSheetClientId || "");
+                setGoogleSheetClientUrl(movedCalc.googleSheetClientUrl || "");
                 setHasUnsavedChanges(false);
                 return;
             }
@@ -221,6 +253,10 @@ export default function InvoiceCalculatorCard() {
                 setTargetProfitInput(latest.targetProfit > 0 ? latest.targetProfit.toLocaleString("tr-TR") : "");
                 setUseGrossUp(Boolean(latest.useGrossUp));
                 setWorkItems(latest.items || []);
+                setGoogleSheetFullId(latest.googleSheetFullId || "");
+                setGoogleSheetFullUrl(latest.googleSheetFullUrl || "");
+                setGoogleSheetClientId(latest.googleSheetClientId || "");
+                setGoogleSheetClientUrl(latest.googleSheetClientUrl || "");
                 setHasUnsavedChanges(false);
             } else if (selectedProject) {
                 // If legacy items exist, load them as "Hesap 1 (Mevcut Kalemler)"
@@ -233,6 +269,10 @@ export default function InvoiceCalculatorCard() {
                     setTargetProfitInput(profit > 0 ? profit.toLocaleString("tr-TR") : "");
                     setUseGrossUp(false);
                     setWorkItems(legacyWorkItems);
+                    setGoogleSheetFullId("");
+                    setGoogleSheetFullUrl("");
+                    setGoogleSheetClientId("");
+                    setGoogleSheetClientUrl("");
                     setHasUnsavedChanges(false);
                 } else {
                     loadedProjectIdRef.current = selectedProjectId;
@@ -242,6 +282,10 @@ export default function InvoiceCalculatorCard() {
                     setTargetProfitInput("");
                     setUseGrossUp(false);
                     setWorkItems([]);
+                    setGoogleSheetFullId("");
+                    setGoogleSheetFullUrl("");
+                    setGoogleSheetClientId("");
+                    setGoogleSheetClientUrl("");
                     setHasUnsavedChanges(false);
                 }
             }
@@ -527,6 +571,10 @@ export default function InvoiceCalculatorCard() {
         setTargetProfitInput(calc.targetProfit > 0 ? calc.targetProfit.toLocaleString("tr-TR") : "");
         setUseGrossUp(Boolean(calc.useGrossUp));
         setWorkItems(calc.items || []);
+        setGoogleSheetFullId(calc.googleSheetFullId || "");
+        setGoogleSheetFullUrl(calc.googleSheetFullUrl || "");
+        setGoogleSheetClientId(calc.googleSheetClientId || "");
+        setGoogleSheetClientUrl(calc.googleSheetClientUrl || "");
         setHasUnsavedChanges(false);
     };
 
@@ -544,6 +592,10 @@ export default function InvoiceCalculatorCard() {
         setTargetProfit(0);
         setTargetProfitInput("");
         setUseGrossUp(false);
+        setGoogleSheetFullId("");
+        setGoogleSheetFullUrl("");
+        setGoogleSheetClientId("");
+        setGoogleSheetClientUrl("");
         setHasUnsavedChanges(false);
     };
 
@@ -566,6 +618,10 @@ export default function InvoiceCalculatorCard() {
                     effectiveProfit: totals.effectiveProfit,
                     totalOfferedPrice: totals.totalOfferedPrice,
                     itemCount: workItems.length,
+                    googleSheetFullId,
+                    googleSheetFullUrl,
+                    googleSheetClientId,
+                    googleSheetClientUrl,
                 });
             } else {
                 const newId = await addProjectCalculation(user.uid, selectedProjectId, {
@@ -579,6 +635,10 @@ export default function InvoiceCalculatorCard() {
                     effectiveProfit: totals.effectiveProfit,
                     totalOfferedPrice: totals.totalOfferedPrice,
                     itemCount: workItems.length,
+                    googleSheetFullId,
+                    googleSheetFullUrl,
+                    googleSheetClientId,
+                    googleSheetClientUrl,
                 });
                 if (newId) {
                     setSelectedCalculationId(newId);
@@ -630,6 +690,10 @@ export default function InvoiceCalculatorCard() {
             if (newId) {
                 setSelectedCalculationId(newId);
                 setActiveCalculationName(newName.trim());
+                setGoogleSheetFullId("");
+                setGoogleSheetFullUrl("");
+                setGoogleSheetClientId("");
+                setGoogleSheetClientUrl("");
             }
 
             setHasUnsavedChanges(false);
@@ -676,6 +740,145 @@ export default function InvoiceCalculatorCard() {
         return calculateCalculationTotals(workItems, targetProfit, isProjectBilled, useGrossUp);
     }, [workItems, targetProfit, isProjectBilled, useGrossUp]);
 
+    // Spreadsheet Export Handlers (Excel / Google Sheets / CSV)
+    const showExportNotice = (
+        type: "success" | "info" | "error",
+        message: string,
+        durationMs: number = 6000,
+        action?: { url: string; label: string }
+    ) => {
+        setExportNotice({
+            type,
+            message,
+            actionUrl: action?.url,
+            actionLabel: action?.label,
+        });
+        if (exportNoticeTimeoutRef.current) {
+            clearTimeout(exportNoticeTimeoutRef.current);
+        }
+        exportNoticeTimeoutRef.current = setTimeout(() => {
+            setExportNotice(null);
+        }, durationMs);
+    };
+
+    const getExportPayload = () => ({
+        projectName: selectedProject?.name || "Proje",
+        calculationName:
+            activeCalculationName.trim() || `${selectedProject?.name || "Proje"} - Maliyet Hesabı`,
+        workItems,
+        targetProfit,
+        isProjectBilled,
+        useGrossUp,
+        agreedPayment,
+    });
+
+    const handleExportExcel = async () => {
+        if (workItems.length === 0) return;
+        setIsExporting(true);
+        try {
+            await exportCalculatorToExcel(getExportPayload());
+            showExportNotice("success", "Excel dosyası (.xlsx — 2 sayfa) başarıyla indirildi.", 4500);
+        } catch (error) {
+            console.error("Excel dışa aktarma hatası:", error);
+            showExportNotice("error", "Excel dosyası oluşturulurken bir hata oluştu.");
+        } finally {
+            setIsExporting(false);
+        }
+    };
+
+    const handleExportGoogleSheets = async (
+        mode: SpreadsheetExportMode,
+        forceCreateNew: boolean = false
+    ) => {
+        if (workItems.length === 0) return;
+        setIsExporting(true);
+        try {
+            const existingFileId =
+                mode === "clientOnly" ? googleSheetClientId : googleSheetFullId;
+
+            const result = await exportCalculatorToGoogleSheets(getExportPayload(), {
+                mode,
+                existingFileId: existingFileId || undefined,
+                forceCreateNew,
+            });
+
+            // Save linked sheet ID & URL in local state and Firestore (if calculation is saved)
+            if (mode === "clientOnly") {
+                setGoogleSheetClientId(result.id);
+                setGoogleSheetClientUrl(result.url);
+                if (user?.uid && selectedProjectId && selectedCalculationId) {
+                    updateProjectCalculation(user.uid, selectedProjectId, selectedCalculationId, {
+                        googleSheetClientId: result.id,
+                        googleSheetClientUrl: result.url,
+                    }).catch((err) => console.warn("Google Sheet bağlantısı kaydedilemedi:", err));
+                }
+            } else {
+                setGoogleSheetFullId(result.id);
+                setGoogleSheetFullUrl(result.url);
+                if (user?.uid && selectedProjectId && selectedCalculationId) {
+                    updateProjectCalculation(user.uid, selectedProjectId, selectedCalculationId, {
+                        googleSheetFullId: result.id,
+                        googleSheetFullUrl: result.url,
+                    }).catch((err) => console.warn("Google Sheet bağlantısı kaydedilemedi:", err));
+                }
+            }
+
+            const label =
+                mode === "clientOnly"
+                    ? result.wasUpdated
+                        ? "Mevcut Müşteri Teklifi Google Sheets üzerinde güncellendi (aynı link)!"
+                        : "Yeni Müşteri Teklifi Google Sheets'e aktarıldı!"
+                    : result.wasUpdated
+                        ? "Mevcut Teklif Hesabı (2 sayfa) Google Sheets üzerinde güncellendi (aynı link)!"
+                        : "Yeni Teklif Hesabı (2 sayfa) Google Sheets'e aktarıldı!";
+
+            showExportNotice(
+                "success",
+                result.popupOpened
+                    ? `${label} Yeni sekmede açıldı.`
+                    : `${label} Açmak için yandaki bağlantıya tıklayın.`,
+                12000,
+                { url: result.url, label: "Google Sheets'te Aç ↗" }
+            );
+        } catch (error: unknown) {
+            const code =
+                typeof error === "object" && error !== null && "code" in error
+                    ? String((error as { code?: unknown }).code)
+                    : "";
+            if (code === "auth/popup-closed-by-user" || code === "auth/cancelled-popup-request") {
+                showExportNotice(
+                    "info",
+                    "Google izin penceresi kapatıldı. Dilediğiniz zaman tekrar deneyebilirsiniz.",
+                    4500
+                );
+            } else {
+                console.error("Google Sheets dışa aktarma hatası:", error);
+                const msg =
+                    error instanceof Error && error.message
+                        ? error.message
+                        : "Google Sheets aktarımı sırasında bir hata oluştu.";
+                showExportNotice("error", msg, 9000);
+            }
+        } finally {
+            setIsExporting(false);
+        }
+    };
+
+    const handleExportCsv = () => {
+        if (workItems.length === 0) return;
+        try {
+            exportCalculatorToCsv(getExportPayload());
+            showExportNotice(
+                "success",
+                "CSV dosyası indirildi. Google Sheets'te Dosya > İçe Aktar > Yükle ile doğrudan açabilirsiniz.",
+                6000
+            );
+        } catch (error) {
+            console.error("CSV dışa aktarma hatası:", error);
+            showExportNotice("error", "CSV dosyası oluşturulurken bir hata oluştu.");
+        }
+    };
+
     // Move / Reassign Calculation to another project
     const handleMoveCalculation = async (targetProjectId: string, isCopy: boolean) => {
         if (!user?.uid || !selectedProjectId || !targetProjectId) return;
@@ -703,6 +906,10 @@ export default function InvoiceCalculatorCard() {
                     effectiveProfit: totals.effectiveProfit,
                     totalOfferedPrice: totals.totalOfferedPrice,
                     itemCount: workItems.length,
+                    googleSheetFullId,
+                    googleSheetFullUrl,
+                    googleSheetClientId,
+                    googleSheetClientUrl,
                 },
                 isCopy
             );
@@ -759,7 +966,58 @@ export default function InvoiceCalculatorCard() {
                 saveSuccess={saveSuccess}
                 onSave={handleSaveCalculation}
                 onSaveAsNew={handleSaveAsNewCalculation}
+                canExport={workItems.length > 0}
+                isExporting={isExporting}
+                linkedGoogleSheetFullUrl={googleSheetFullUrl || undefined}
+                linkedGoogleSheetClientUrl={googleSheetClientUrl || undefined}
+                onExportExcel={handleExportExcel}
+                onExportGoogleSheets={handleExportGoogleSheets}
+                onExportCsv={handleExportCsv}
             />
+
+            {/* EXPORT FEEDBACK NOTICE */}
+            {exportNotice && (
+                <div
+                    className={`${styles.exportNoticeBanner} ${
+                        exportNotice.type === "error"
+                            ? styles.exportNoticeError
+                            : exportNotice.type === "info"
+                                ? styles.exportNoticeInfo
+                                : styles.exportNoticeSuccess
+                    }`}
+                    role="status"
+                    aria-live="polite"
+                >
+                    <div className={styles.exportNoticeContent}>
+                        {exportNotice.type === "error" ? (
+                            <MdInfoOutline size={16} />
+                        ) : (
+                            <MdCheck size={16} />
+                        )}
+                        <span>{exportNotice.message}</span>
+                    </div>
+                    <div className={styles.exportNoticeActions}>
+                        {exportNotice.actionUrl && exportNotice.actionLabel && (
+                            <a
+                                href={exportNotice.actionUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className={styles.exportNoticeActionLink}
+                            >
+                                {exportNotice.actionLabel}
+                            </a>
+                        )}
+                        <button
+                            type="button"
+                            onClick={() => setExportNotice(null)}
+                            className={styles.exportNoticeClose}
+                            aria-label="Bildirimi kapat"
+                        >
+                            <MdClose size={15} />
+                        </button>
+                    </div>
+                </div>
+            )}
 
             {/* HEADER AREA */}
             <div className={styles.headerArea}>

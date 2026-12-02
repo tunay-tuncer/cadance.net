@@ -25,6 +25,10 @@ export interface ProjectCalculationRecord {
     totalOfferedPrice: number;
     itemCount: number;
     items: InvoiceWorkItem[];
+    googleSheetFullId?: string;
+    googleSheetFullUrl?: string;
+    googleSheetClientId?: string;
+    googleSheetClientUrl?: string;
     createdAt?: Timestamp | any;
     updatedAt?: Timestamp | any;
 }
@@ -40,6 +44,10 @@ export type NewProjectCalculationInput = {
     totalOfferedPrice: number;
     itemCount: number;
     items: InvoiceWorkItem[];
+    googleSheetFullId?: string;
+    googleSheetFullUrl?: string;
+    googleSheetClientId?: string;
+    googleSheetClientUrl?: string;
 };
 
 const CALCULATIONS_SUBCOLLECTION = "calculations";
@@ -87,6 +95,10 @@ export const subscribeToProjectCalculations = (
                     totalOfferedPrice: Number(data.totalOfferedPrice) || 0,
                     itemCount: Number(data.itemCount) || (Array.isArray(data.items) ? data.items.length : 0),
                     items: Array.isArray(data.items) ? data.items : [],
+                    googleSheetFullId: data.googleSheetFullId || "",
+                    googleSheetFullUrl: data.googleSheetFullUrl || "",
+                    googleSheetClientId: data.googleSheetClientId || "",
+                    googleSheetClientUrl: data.googleSheetClientUrl || "",
                     createdAt: data.createdAt,
                     updatedAt: data.updatedAt,
                 };
@@ -111,6 +123,10 @@ export const subscribeToProjectCalculations = (
                         totalOfferedPrice: Number(data.totalOfferedPrice) || 0,
                         itemCount: Number(data.itemCount) || (Array.isArray(data.items) ? data.items.length : 0),
                         items: Array.isArray(data.items) ? data.items : [],
+                        googleSheetFullId: data.googleSheetFullId || "",
+                        googleSheetFullUrl: data.googleSheetFullUrl || "",
+                        googleSheetClientId: data.googleSheetClientId || "",
+                        googleSheetClientUrl: data.googleSheetClientUrl || "",
                         createdAt: data.createdAt,
                         updatedAt: data.updatedAt,
                     };
@@ -158,6 +174,10 @@ export const addProjectCalculation = async (
             totalOfferedPrice: Number(input.totalOfferedPrice) || 0,
             itemCount: input.items.length,
             items: input.items,
+            ...(input.googleSheetFullId ? { googleSheetFullId: input.googleSheetFullId } : {}),
+            ...(input.googleSheetFullUrl ? { googleSheetFullUrl: input.googleSheetFullUrl } : {}),
+            ...(input.googleSheetClientId ? { googleSheetClientId: input.googleSheetClientId } : {}),
+            ...(input.googleSheetClientUrl ? { googleSheetClientUrl: input.googleSheetClientUrl } : {}),
             createdAt: serverTimestamp(),
             updatedAt: serverTimestamp(),
         });
@@ -205,6 +225,18 @@ export const updateProjectCalculation = async (
         if (updates.items !== undefined) {
             payload.items = updates.items;
             payload.itemCount = updates.items.length;
+        }
+        if (updates.googleSheetFullId !== undefined) {
+            payload.googleSheetFullId = updates.googleSheetFullId;
+        }
+        if (updates.googleSheetFullUrl !== undefined) {
+            payload.googleSheetFullUrl = updates.googleSheetFullUrl;
+        }
+        if (updates.googleSheetClientId !== undefined) {
+            payload.googleSheetClientId = updates.googleSheetClientId;
+        }
+        if (updates.googleSheetClientUrl !== undefined) {
+            payload.googleSheetClientUrl = updates.googleSheetClientUrl;
         }
 
         await updateDoc(docRef, payload);
@@ -284,6 +316,10 @@ export const moveProjectCalculation = async (
             totalOfferedPrice: Number(input.totalOfferedPrice) || 0,
             itemCount: updatedItems.length,
             items: updatedItems,
+            ...(!isCopy && input.googleSheetFullId ? { googleSheetFullId: input.googleSheetFullId } : {}),
+            ...(!isCopy && input.googleSheetFullUrl ? { googleSheetFullUrl: input.googleSheetFullUrl } : {}),
+            ...(!isCopy && input.googleSheetClientId ? { googleSheetClientId: input.googleSheetClientId } : {}),
+            ...(!isCopy && input.googleSheetClientUrl ? { googleSheetClientUrl: input.googleSheetClientUrl } : {}),
             createdAt: serverTimestamp(),
             updatedAt: serverTimestamp(),
         });
