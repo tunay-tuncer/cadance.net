@@ -20,6 +20,7 @@ export interface ProjectCalculationRecord {
     name: string; // e.g. "Maliyet Planı v1", "Yüksek Kâr Senaryosu"
     targetProfit: number;
     useGrossUp: boolean;
+    roundUpStep?: number;
     totalRawCost: number;
     effectiveProfit: number;
     totalOfferedPrice: number;
@@ -39,6 +40,7 @@ export type NewProjectCalculationInput = {
     name: string;
     targetProfit: number;
     useGrossUp: boolean;
+    roundUpStep?: number;
     totalRawCost: number;
     effectiveProfit: number;
     totalOfferedPrice: number;
@@ -90,6 +92,7 @@ export const subscribeToProjectCalculations = (
                     name: data.name || "İsimsiz Hesap",
                     targetProfit: Number(data.targetProfit) || 0,
                     useGrossUp: Boolean(data.useGrossUp),
+                    roundUpStep: Number(data.roundUpStep) || 0,
                     totalRawCost: Number(data.totalRawCost) || 0,
                     effectiveProfit: Number(data.effectiveProfit) || 0,
                     totalOfferedPrice: Number(data.totalOfferedPrice) || 0,
@@ -118,6 +121,7 @@ export const subscribeToProjectCalculations = (
                         name: data.name || "İsimsiz Hesap",
                         targetProfit: Number(data.targetProfit) || 0,
                         useGrossUp: Boolean(data.useGrossUp),
+                        roundUpStep: Number(data.roundUpStep) || 0,
                         totalRawCost: Number(data.totalRawCost) || 0,
                         effectiveProfit: Number(data.effectiveProfit) || 0,
                         totalOfferedPrice: Number(data.totalOfferedPrice) || 0,
@@ -169,6 +173,7 @@ export const addProjectCalculation = async (
             name: input.name.trim() || "Hesap 1",
             targetProfit: Number(input.targetProfit) || 0,
             useGrossUp: Boolean(input.useGrossUp),
+            roundUpStep: Number(input.roundUpStep) || 0,
             totalRawCost: Number(input.totalRawCost) || 0,
             effectiveProfit: Number(input.effectiveProfit) || 0,
             totalOfferedPrice: Number(input.totalOfferedPrice) || 0,
@@ -219,6 +224,7 @@ export const updateProjectCalculation = async (
         if (updates.projectName !== undefined) payload.projectName = updates.projectName;
         if (updates.targetProfit !== undefined) payload.targetProfit = Number(updates.targetProfit);
         if (updates.useGrossUp !== undefined) payload.useGrossUp = Boolean(updates.useGrossUp);
+        if (updates.roundUpStep !== undefined) payload.roundUpStep = Number(updates.roundUpStep) || 0;
         if (updates.totalRawCost !== undefined) payload.totalRawCost = Number(updates.totalRawCost);
         if (updates.effectiveProfit !== undefined) payload.effectiveProfit = Number(updates.effectiveProfit);
         if (updates.totalOfferedPrice !== undefined) payload.totalOfferedPrice = Number(updates.totalOfferedPrice);
@@ -311,6 +317,7 @@ export const moveProjectCalculation = async (
             name: input.name.trim() || "Hesap",
             targetProfit: Number(input.targetProfit) || 0,
             useGrossUp: Boolean(input.useGrossUp),
+            roundUpStep: Number(input.roundUpStep) || 0,
             totalRawCost: Number(input.totalRawCost) || 0,
             effectiveProfit: Number(input.effectiveProfit) || 0,
             totalOfferedPrice: Number(input.totalOfferedPrice) || 0,

@@ -21,7 +21,11 @@ import {
     deleteProjectCalculation,
     moveProjectCalculation,
 } from "@/lib/fireabase/projectCalculationService";
-import { calculateCalculationTotals } from "../../utils/calculatorMath";
+import {
+    calculateCalculationTotals,
+    ROUND_UP_OPTIONS,
+    roundUpAmount,
+} from "../../utils/calculatorMath";
 import {
     exportCalculatorToExcel,
     exportCalculatorToGoogleSheets,
@@ -85,10 +89,11 @@ export default function InvoiceCalculatorCard() {
     const [isMoveModalOpen, setIsMoveModalOpen] = useState<boolean>(false);
     const pendingMovedCalculationIdRef = useRef<string | null>(null);
 
-    // 3. Target Profit & Tax Mode State (for active calculation)
+    // 3. Target Profit, Tax Mode & Round-Up State (for active calculation)
     const [targetProfit, setTargetProfit] = useState<number>(0);
     const [targetProfitInput, setTargetProfitInput] = useState<string>("");
     const [useGrossUp, setUseGrossUp] = useState<boolean>(false);
+    const [roundUpStep, setRoundUpStep] = useState<number>(0);
 
     // 4. Work Items State (for active calculation)
     const [workItems, setWorkItems] = useState<InvoiceWorkItem[]>([]);
@@ -125,6 +130,7 @@ export default function InvoiceCalculatorCard() {
     const [googleSheetClientId, setGoogleSheetClientId] = useState<string>("");
     const [googleSheetClientUrl, setGoogleSheetClientUrl] = useState<string>("");
     const [isExporting, setIsExporting] = useState<boolean>(false);
+    const [showTaxNoticeDetails, setShowTaxNoticeDetails] = useState<boolean>(false);
     const [exportNotice, setExportNotice] = useState<{
         type: "success" | "info" | "error";
         message: string;
@@ -227,6 +233,7 @@ export default function InvoiceCalculatorCard() {
                 setTargetProfit(movedCalc.targetProfit || 0);
                 setTargetProfitInput(movedCalc.targetProfit > 0 ? movedCalc.targetProfit.toLocaleString("tr-TR") : "");
                 setUseGrossUp(Boolean(movedCalc.useGrossUp));
+                setRoundUpStep(Number(movedCalc.roundUpStep) || 0);
                 setWorkItems(movedCalc.items || []);
                 setGoogleSheetFullId(movedCalc.googleSheetFullId || "");
                 setGoogleSheetFullUrl(movedCalc.googleSheetFullUrl || "");
@@ -252,6 +259,7 @@ export default function InvoiceCalculatorCard() {
                 setTargetProfit(latest.targetProfit || 0);
                 setTargetProfitInput(latest.targetProfit > 0 ? latest.targetProfit.toLocaleString("tr-TR") : "");
                 setUseGrossUp(Boolean(latest.useGrossUp));
+                setRoundUpStep(Number(latest.roundUpStep) || 0);
                 setWorkItems(latest.items || []);
                 setGoogleSheetFullId(latest.googleSheetFullId || "");
                 setGoogleSheetFullUrl(latest.googleSheetFullUrl || "");
@@ -268,6 +276,7 @@ export default function InvoiceCalculatorCard() {
                     setTargetProfit(profit);
                     setTargetProfitInput(profit > 0 ? profit.toLocaleString("tr-TR") : "");
                     setUseGrossUp(false);
+                    setRoundUpStep(0);
                     setWorkItems(legacyWorkItems);
                     setGoogleSheetFullId("");
                     setGoogleSheetFullUrl("");
@@ -281,6 +290,7 @@ export default function InvoiceCalculatorCard() {
                     setTargetProfit(0);
                     setTargetProfitInput("");
                     setUseGrossUp(false);
+                    setRoundUpStep(0);
                     setWorkItems([]);
                     setGoogleSheetFullId("");
                     setGoogleSheetFullUrl("");
@@ -366,38 +376,36 @@ export default function InvoiceCalculatorCard() {
         setHasUnsavedChanges(true);
     };
 
-    // Calculate proportional profit share for an individual work item
+    // Calculate proportional profit share (and optional round-up) for an individual work item
     const getItemProfitMetrics = (itemCost: number) => {
-        if (effectiveProfit <= 0) {
-            return {
-                profitShare: 0,
-                netProfitShare: 0,
-                taxShare: 0,
-                profitPrice: itemCost,
-                profitPercent: "0",
-            };
+        let baseShare = 0;
+        if (effectiveProfit > 0) {
+            if (totalRawCost > 0) {
+                baseShare = Math.round(effectiveProfit * (itemCost / totalRawCost));
+            } else if (workItems.length > 0) {
+                baseShare = Math.round(effectiveProfit / workItems.length);
+            }
         }
 
-        let share = 0;
-        if (totalRawCost > 0) {
-            share = Math.round(effectiveProfit * (itemCost / totalRawCost));
-        } else if (workItems.length > 0) {
-            share = Math.round(effectiveProfit / workItems.length);
-        }
+        const baseProfitPrice = itemCost + baseShare;
+        const profitPrice =
+            roundUpStep > 0 ? roundUpAmount(baseProfitPrice, roundUpStep) : baseProfitPrice;
+        const roundingDelta = profitPrice - baseProfitPrice;
+        const profitShare = profitPrice - itemCost;
+        const profitPercent = itemCost > 0 ? ((profitShare / itemCost) * 100).toFixed(0) : "0";
 
-        const profitPrice = itemCost + share;
-        const profitPercent = itemCost > 0 ? ((share / itemCost) * 100).toFixed(0) : "0";
-
-        const netShare = isProjectBilled && effectiveProfit > 0
-            ? Math.round(share * (targetProfit / (effectiveProfit || 1)))
-            : share;
-        const taxShare = share - netShare;
+        const netShare =
+            isProjectBilled && effectiveProfit > 0
+                ? Math.round(baseShare * (targetProfit / (effectiveProfit || 1))) + roundingDelta
+                : profitShare;
+        const taxShare = profitShare - netShare;
 
         return {
-            profitShare: share,
+            profitShare,
             netProfitShare: netShare,
-            taxShare: taxShare,
+            taxShare,
             profitPrice,
+            roundingDelta,
             profitPercent,
         };
     };
@@ -570,6 +578,7 @@ export default function InvoiceCalculatorCard() {
         setTargetProfit(calc.targetProfit || 0);
         setTargetProfitInput(calc.targetProfit > 0 ? calc.targetProfit.toLocaleString("tr-TR") : "");
         setUseGrossUp(Boolean(calc.useGrossUp));
+        setRoundUpStep(Number(calc.roundUpStep) || 0);
         setWorkItems(calc.items || []);
         setGoogleSheetFullId(calc.googleSheetFullId || "");
         setGoogleSheetFullUrl(calc.googleSheetFullUrl || "");
@@ -592,6 +601,7 @@ export default function InvoiceCalculatorCard() {
         setTargetProfit(0);
         setTargetProfitInput("");
         setUseGrossUp(false);
+        setRoundUpStep(0);
         setGoogleSheetFullId("");
         setGoogleSheetFullUrl("");
         setGoogleSheetClientId("");
@@ -604,7 +614,7 @@ export default function InvoiceCalculatorCard() {
 
         setIsSaving(true);
         try {
-            const totals = calculateCalculationTotals(workItems, targetProfit, isProjectBilled, useGrossUp);
+            const totals = calculateCalculationTotals(workItems, targetProfit, isProjectBilled, useGrossUp, roundUpStep);
             const calcName = activeCalculationName.trim() || `${selectedProject?.name || "Proje"} - Hesap ${calculations.length + 1}`;
             setActiveCalculationName(calcName);
 
@@ -613,6 +623,7 @@ export default function InvoiceCalculatorCard() {
                     name: calcName,
                     targetProfit,
                     useGrossUp,
+                    roundUpStep,
                     items: workItems,
                     totalRawCost: totals.totalRawCost,
                     effectiveProfit: totals.effectiveProfit,
@@ -630,6 +641,7 @@ export default function InvoiceCalculatorCard() {
                     name: calcName,
                     targetProfit,
                     useGrossUp,
+                    roundUpStep,
                     items: workItems,
                     totalRawCost: totals.totalRawCost,
                     effectiveProfit: totals.effectiveProfit,
@@ -673,13 +685,14 @@ export default function InvoiceCalculatorCard() {
 
         setIsSaving(true);
         try {
-            const totals = calculateCalculationTotals(workItems, targetProfit, isProjectBilled, useGrossUp);
+            const totals = calculateCalculationTotals(workItems, targetProfit, isProjectBilled, useGrossUp, roundUpStep);
             const newId = await addProjectCalculation(user.uid, selectedProjectId, {
                 projectId: selectedProjectId,
                 projectName: selectedProject?.name || "",
                 name: newName.trim(),
                 targetProfit,
                 useGrossUp,
+                roundUpStep,
                 items: workItems,
                 totalRawCost: totals.totalRawCost,
                 effectiveProfit: totals.effectiveProfit,
@@ -737,8 +750,8 @@ export default function InvoiceCalculatorCard() {
 
     // Calculation totals for display and transfer
     const calculationTotals = useMemo(() => {
-        return calculateCalculationTotals(workItems, targetProfit, isProjectBilled, useGrossUp);
-    }, [workItems, targetProfit, isProjectBilled, useGrossUp]);
+        return calculateCalculationTotals(workItems, targetProfit, isProjectBilled, useGrossUp, roundUpStep);
+    }, [workItems, targetProfit, isProjectBilled, useGrossUp, roundUpStep]);
 
     // Spreadsheet Export Handlers (Excel / Google Sheets / CSV)
     const showExportNotice = (
@@ -769,6 +782,7 @@ export default function InvoiceCalculatorCard() {
         targetProfit,
         isProjectBilled,
         useGrossUp,
+        roundUpStep,
         agreedPayment,
     });
 
@@ -887,7 +901,7 @@ export default function InvoiceCalculatorCard() {
 
         setIsSaving(true);
         try {
-            const totals = calculateCalculationTotals(workItems, targetProfit, isProjectBilled, useGrossUp);
+            const totals = calculateCalculationTotals(workItems, targetProfit, isProjectBilled, useGrossUp, roundUpStep);
             const calcName = activeCalculationName.trim() || `${targetProject.name} - Hesap Planı`;
 
             const newDocId = await moveProjectCalculation(
@@ -901,6 +915,7 @@ export default function InvoiceCalculatorCard() {
                     name: calcName,
                     targetProfit,
                     useGrossUp,
+                    roundUpStep,
                     items: workItems,
                     totalRawCost: totals.totalRawCost,
                     effectiveProfit: totals.effectiveProfit,
@@ -1019,7 +1034,7 @@ export default function InvoiceCalculatorCard() {
                 </div>
             )}
 
-            {/* HEADER AREA */}
+            {/* HEADER & INLINE FILTER TOOLBAR */}
             <div className={styles.headerArea}>
                 <div className={styles.titleWrapper}>
                     <TbCalculator className={styles.headerIcon} />
@@ -1028,250 +1043,315 @@ export default function InvoiceCalculatorCard() {
                         {workItems.length} İş Kalemi
                     </span>
                 </div>
-                {selectedProject && (
-                    <button
-                        type="button"
-                        onClick={handleToggleProjectBilled}
-                        className={styles.projectBilledToggleBtn}
-                        title="Proje faturalandırma durumunu değiştir (Faturalı projelerde %25 gelir vergisi hesaba katılır)"
-                    >
-                        <span
-                            className={
-                                selectedProject.isBilled
-                                    ? styles.projectBilledActive
-                                    : styles.projectBilledInactive
-                            }
-                        >
-                            <TbReceiptTax size={13} />
-                            {selectedProject.isBilled
-                                ? "Proje: Faturalı (+%25 Vergi)"
-                                : "Proje: Faturasız (Vergisiz)"}
-                        </span>
-                    </button>
-                )}
-            </div>
 
-            {/* CONTROLS: FILTER & SEARCH */}
-            <div className={styles.controlsBar}>
-                <div className={styles.filterWrapper} style={{ width: "100%" }}>
-                    <input
-                        type="text"
-                        placeholder="İş kalemi ara..."
-                        value={searchQuery}
-                        onChange={(e) => setSearchQuery(e.target.value)}
-                        className={styles.searchInput}
-                    />
+                <div className={styles.headerToolbar}>
+                    <div className={styles.searchInputBox}>
+                        <MdSearch className={styles.searchIcon} size={15} aria-hidden="true" />
+                        <input
+                            type="text"
+                            placeholder="İş kalemi ara..."
+                            value={searchQuery}
+                            onChange={(e) => setSearchQuery(e.target.value)}
+                            className={styles.searchInput}
+                        />
+                    </div>
                     <CustomBillableFilterDropdown
                         value={billableFilter}
                         onChange={(val) => setBillableFilter(val)}
                     />
+                    {selectedProject && (
+                        <button
+                            type="button"
+                            onClick={handleToggleProjectBilled}
+                            className={styles.projectBilledToggleBtn}
+                            title="Proje faturalandırma durumunu değiştir (Faturalı projelerde %25 gelir vergisi hesaba katılır)"
+                        >
+                            <span
+                                className={
+                                    selectedProject.isBilled
+                                        ? styles.projectBilledActive
+                                        : styles.projectBilledInactive
+                                }
+                            >
+                                <TbReceiptTax size={13} />
+                                {selectedProject.isBilled
+                                    ? "Faturalı (+%25 Vergi)"
+                                    : "Faturasız (%0 Vergi)"}
+                            </span>
+                        </button>
+                    )}
                 </div>
             </div>
 
-            {/* TARGET PROFIT & PRICING BAR */}
-            {selectedProject && (
-                <>
-                    <div className={styles.targetProfitSection}>
-                    <div className={styles.profitInputSection}>
-                        <div className={styles.profitLabelWrapper}>
-                            <MdTrendingUp className={styles.profitIcon} />
-                            <span className={styles.profitSectionLabel}>Hedef Net Kâr:</span>
-                        </div>
-                        <div className={styles.profitInputWrapper}>
-                            <span className={styles.profitCurrencyPrefix}>₺</span>
-                            <input
-                                type="text"
-                                value={targetProfitInput}
-                                onChange={handleTargetProfitChange}
-                                placeholder="0"
-                                className={styles.profitInput}
-                            />
-                        </div>
+            {/* PRICING & PROFIT STUDIO DASHBOARD */}
+            {selectedProject && (() => {
+                const hasRoundingGain = roundUpStep > 0 && calculationTotals.roundingExtra > 0;
+                const totalTaxAmount = isProjectBilled
+                    ? (effectiveProfit - targetProfit) + calculationTotals.roundingTax
+                    : 0;
+                const netMarginPercent =
+                    calculationTotals.totalOfferedPrice > 0
+                        ? ((calculationTotals.netProfitAfterRounding / calculationTotals.totalOfferedPrice) * 100).toFixed(1)
+                        : "0";
 
-                        {/* Quick Percentage Presets */}
-                        <div className={styles.quickPercentGroup}>
-                            {[10, 20, 30, 50].map((pct) => (
-                                <button
-                                    key={pct}
-                                    type="button"
-                                    onClick={() => handleQuickPercent(pct)}
-                                    className={styles.quickPercentBtn}
-                                    title={`Toplam maliyetin %${pct}'i kadar net kâr ekle`}
-                                >
-                                    %{pct}
-                                </button>
-                            ))}
-                        </div>
+                return (
+                    <>
+                        <div className={styles.pricingDashboard}>
+                            {/* LEFT: STRUCTURED CONTROLS (2 CLEAN ROWS) */}
+                            <div className={styles.pricingControlsPanel}>
+                                {/* Row 1: Target Profit + Quick % + Gross-Up */}
+                                <div className={styles.controlRow}>
+                                    <div className={styles.controlGroup}>
+                                        <div className={styles.profitLabelWrapper}>
+                                            <MdTrendingUp className={styles.profitIcon} />
+                                            <span className={styles.profitSectionLabel}>Hedef Net Kâr</span>
+                                        </div>
+                                        <div className={styles.profitInputWrapper}>
+                                            <span className={styles.profitCurrencyPrefix}>₺</span>
+                                            <input
+                                                type="text"
+                                                value={targetProfitInput}
+                                                onChange={handleTargetProfitChange}
+                                                placeholder="0"
+                                                className={styles.profitInput}
+                                            />
+                                        </div>
+                                        <div className={styles.quickPercentGroup}>
+                                            {[10, 20, 30, 50].map((pct) => (
+                                                <button
+                                                    key={pct}
+                                                    type="button"
+                                                    onClick={() => handleQuickPercent(pct)}
+                                                    className={styles.quickPercentBtn}
+                                                    title={`Toplam maliyetin %${pct}'i kadar net kâr ekle`}
+                                                >
+                                                    %{pct}
+                                                </button>
+                                            ))}
+                                        </div>
+                                    </div>
 
-                        {/* Tax Badges */}
-                        {isProjectBilled ? (
-                            <div style={{ display: "flex", alignItems: "center", gap: "0.4rem", flexWrap: "wrap" }}>
-                                <span className={styles.profitTaxBadge} title="Hedef kârın %25 kurumlar/gelir vergisi karşılığı">
-                                    +%25 Kâr Vergisi (+{formatCurrency(profitTax)})
-                                </span>
-                                {nonBillableCost > 0 && (
-                                    <span
-                                        className={styles.profitTaxBadge}
-                                        style={{
-                                            background: "rgba(245, 158, 11, 0.14)",
-                                            borderColor: "rgba(245, 158, 11, 0.35)",
-                                            color: "#fbbf24",
-                                        }}
-                                        title="Fatura temin edilemeyen giderler resmi kayıtlarda kâr görüneceği için %25 vergi telafisi"
-                                    >
-                                        +%25 Faturasız Telafi (+{formatCurrency(nonBillableTaxCompensation)})
-                                    </span>
-                                )}
+                                    {isProjectBilled && (targetProfit > 0 || nonBillableCost > 0) && (
+                                        <label
+                                            className={`${styles.grossUpToggleWrapper} ${useGrossUp ? styles.grossUpToggleActive : ""}`}
+                                            title="Vergi telafisinin de vergisini hesaba katarak kasanıza net hedef kârın kalmasını sağlayan tam brütleştirme yöntemi."
+                                        >
+                                            <input
+                                                type="checkbox"
+                                                checked={useGrossUp}
+                                                onChange={(e) => {
+                                                    setUseGrossUp(e.target.checked);
+                                                    setHasUnsavedChanges(true);
+                                                }}
+                                                className={styles.grossUpToggleInput}
+                                            />
+                                            <span>Tam Net Koruma</span>
+                                        </label>
+                                    )}
+                                </div>
+
+                                <div className={styles.controlRowDivider} />
+
+                                {/* Row 2: Round-Up Segmented Selector */}
+                                <div className={styles.controlRow}>
+                                    <div className={styles.roundUpBar}>
+                                        <span className={styles.roundUpLabel}>Yukarı Yuvarla</span>
+                                        <div
+                                            className={styles.roundUpOptionsGroup}
+                                            role="group"
+                                            aria-label="Yukarı yuvarlama seçenekleri"
+                                        >
+                                            {ROUND_UP_OPTIONS.map((opt) => {
+                                                const isActive = roundUpStep === opt.value;
+                                                return (
+                                                    <button
+                                                        key={opt.value}
+                                                        type="button"
+                                                        onClick={() => {
+                                                            const nextStep =
+                                                                opt.value !== 0 && isActive ? 0 : opt.value;
+                                                            setRoundUpStep(nextStep);
+                                                            setHasUnsavedChanges(true);
+                                                        }}
+                                                        aria-pressed={isActive}
+                                                        className={`${styles.roundUpOptionBtn} ${isActive ? styles.roundUpOptionBtnActive : ""}`}
+                                                        title={
+                                                            opt.value === 0
+                                                                ? "Yuvarlamayı kapat (tam hesaplanan fiyatlar)"
+                                                                : `Her kalemin kârlı fiyatını en yakın ${opt.label} katına yukarı yuvarla`
+                                                        }
+                                                    >
+                                                        {opt.label}
+                                                    </button>
+                                                );
+                                            })}
+                                        </div>
+                                    </div>
+
+                                    {hasRoundingGain && (
+                                        <span
+                                            className={styles.roundUpBonusBadge}
+                                            title={
+                                                isProjectBilled
+                                                    ? `Yuvarlama brüt farkı: +${formatCurrency(calculationTotals.roundingExtra)} | %25 vergi: -${formatCurrency(calculationTotals.roundingTax)} | Net kâr katkısı: +${formatCurrency(calculationTotals.roundingNetGain)}`
+                                                    : `Kalemlerin yukarı yuvarlanmasından gelen ek net kâr: +${formatCurrency(calculationTotals.roundingExtra)}`
+                                            }
+                                        >
+                                            ↑ +{formatCurrency(calculationTotals.roundingExtra)} brüt
+                                        </span>
+                                    )}
+                                </div>
                             </div>
-                        ) : (
-                            <span className={styles.profitMarginBadge} style={{ background: "rgba(255, 255, 255, 0.06)", borderColor: "rgba(255, 255, 255, 0.15)", color: "#a1a1aa" }}>
-                                Faturasız Proje (%0 Vergi)
-                            </span>
+
+                            {/* RIGHT: HERO KPI CARDS (NET PROFIT AFTER ROUNDING + OFFERED TOTAL) */}
+                            <div className={styles.pricingKpiGrid}>
+                                {/* KPI 1: Net Profit After Rounding */}
+                                <div
+                                    className={`${styles.kpiCard} ${hasRoundingGain ? styles.kpiCardNetRounded : styles.kpiCardNet}`}
+                                >
+                                    <div className={styles.kpiCardHeader}>
+                                        <span className={styles.kpiLabel}>
+                                            {hasRoundingGain
+                                                ? "Yuvarlama Sonrası Net Kâr"
+                                                : "Hedef Net Kâr"}
+                                        </span>
+                                        <span className={styles.kpiMarginPill}>%{netMarginPercent}</span>
+                                    </div>
+                                    <span className={styles.kpiValueNet}>
+                                        {formatCurrency(calculationTotals.netProfitAfterRounding)}
+                                    </span>
+                                    <span className={styles.kpiSubtext}>
+                                        {hasRoundingGain ? (
+                                            <>
+                                                Hedef {formatCurrency(targetProfit)} +{" "}
+                                                <strong>{formatCurrency(calculationTotals.roundingNetGain)}</strong> net
+                                                {isProjectBilled && calculationTotals.roundingTax > 0
+                                                    ? ` (-${formatCurrency(calculationTotals.roundingTax)} vergi)`
+                                                    : ""}
+                                            </>
+                                        ) : isProjectBilled ? (
+                                            "Vergi sonrası net hedef kazanç"
+                                        ) : (
+                                            "Vergisiz net proje kazancı"
+                                        )}
+                                    </span>
+                                </div>
+
+                                {/* KPI 2: Total Offered Price */}
+                                <div className={`${styles.kpiCard} ${styles.kpiCardTotal}`}>
+                                    <div className={styles.kpiCardHeader}>
+                                        <span className={styles.kpiLabel}>Müşteriye Teklif Toplamı</span>
+                                        {isProjectBilled && (
+                                            <span className={styles.kpiBilledPill}>+KDV</span>
+                                        )}
+                                    </div>
+                                    <span className={styles.kpiValueTotal}>
+                                        {formatCurrency(calculationTotals.totalOfferedPrice)}
+                                    </span>
+                                    <span className={styles.kpiSubtext}>
+                                        Ham {formatCurrency(totalRawCost)} + Marj{" "}
+                                        {formatCurrency(effectiveProfit + calculationTotals.roundingExtra)}
+                                    </span>
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* COMPACT COST & TAX BREAKDOWN STRIP */}
+                        <div className={styles.metricsGroup}>
+                            <div className={styles.metricChip}>
+                                <span className={styles.metricLabel}>Ham Maliyet:</span>
+                                <span className={styles.metricValueTotal}>
+                                    {formatCurrency(totalRawCost)}
+                                </span>
+                                <span className={styles.metricSubSplit}>
+                                    <span className={styles.metricValueBillable}>
+                                        F: {formatCurrency(billableCost)}
+                                    </span>
+                                    <span className={styles.metricSplitDot}>·</span>
+                                    <span className={styles.metricValueNonBillable}>
+                                        Fs: {formatCurrency(nonBillableCost)}
+                                    </span>
+                                </span>
+                            </div>
+
+                            {isProjectBilled && (
+                                <div
+                                    className={styles.metricChip}
+                                    title={`Kâr Vergisi: ${formatCurrency(profitTax)}${nonBillableCost > 0 ? ` • Faturasız Telafi: ${formatCurrency(nonBillableTaxCompensation)}` : ""}${calculationTotals.roundingTax > 0 ? ` • Yuvarlama Vergisi: ${formatCurrency(calculationTotals.roundingTax)}` : ""}`}
+                                >
+                                    <span className={styles.metricLabel}>Toplam Vergi Payı (%25):</span>
+                                    <span className={styles.metricValueTax}>
+                                        {formatCurrency(totalTaxAmount)}
+                                    </span>
+                                </div>
+                            )}
+
+                            {isProjectBilled && nonBillableCost > 0 && (
+                                <button
+                                    type="button"
+                                    onClick={() => setShowTaxNoticeDetails((prev) => !prev)}
+                                    className={`${styles.metricChip} ${styles.metricChipWarningBtn}`}
+                                    aria-expanded={showTaxNoticeDetails}
+                                    title="Faturasız kalem vergi telafisi detayını göster/gizle"
+                                >
+                                    <MdInfoOutline size={14} />
+                                    <span>
+                                        Faturasız Telafi: +{formatCurrency(nonBillableTaxCompensation)}
+                                    </span>
+                                </button>
+                            )}
+
+                            {agreedPayment > 0 && (
+                                <>
+                                    <div className={styles.metricChip}>
+                                        <span className={styles.metricLabel}>Anlaşılan:</span>
+                                        <span className={styles.metricValuePrimary}>
+                                            {formatCurrency(agreedPayment)}
+                                        </span>
+                                    </div>
+                                    <div className={styles.metricChip}>
+                                        <span className={styles.metricLabel}>Net Kalan:</span>
+                                        <span
+                                            className={
+                                                estimatedMargin >= 0
+                                                    ? styles.metricValueMarginPositive
+                                                    : styles.metricValueMarginNegative
+                                            }
+                                        >
+                                            {formatCurrency(estimatedMargin)} (%{marginPercent})
+                                        </span>
+                                    </div>
+                                </>
+                            )}
+                        </div>
+
+                        {/* EXPANDABLE NON-BILLABLE TAX EXPLANATION */}
+                        {isProjectBilled && nonBillableCost > 0 && showTaxNoticeDetails && (
+                            <div className={styles.taxAlertBox}>
+                                <div className={styles.taxAlertIconWrapper}>
+                                    <MdInfoOutline size={17} />
+                                </div>
+                                <div className={styles.taxAlertContent}>
+                                    <span className={styles.taxAlertTitle}>
+                                        Faturasız Kalem Vergi Telafisi Devrede
+                                    </span>
+                                    <span className={styles.taxAlertDesc}>
+                                        Bu proje müşteriye <strong>Faturalı</strong> kesilecektir ancak iş kalemleri içinde toplam <strong>{formatCurrency(nonBillableCost)}</strong> tutarında <strong>fatura kesemeyen (şirketsiz)</strong> iş kalemi bulunmaktadır. Gider yazılamayan bu tutar resmi muhasebede kâr gibi görünerek <strong>%25 = {formatCurrency(nonBillableTaxCompensation)}</strong> vergi yükü doğurur. Net kârınızın erimemesi için bu tutar teklif fiyatlarına otomatik dağıtılmıştır.
+                                    </span>
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={() => setShowTaxNoticeDetails(false)}
+                                    className={styles.exportNoticeClose}
+                                    aria-label="Açıklamayı kapat"
+                                >
+                                    <MdClose size={15} />
+                                </button>
+                            </div>
                         )}
-
-                        {/* Gross-up Toggle for full net protection */}
-                        {isProjectBilled && (targetProfit > 0 || nonBillableCost > 0) && (
-                            <label
-                                className={styles.grossUpToggleWrapper}
-                                title="Vergi telafisinin de vergisini hesaba katarak kasanıza net hedef kârın kalmasını sağlayan tam brütleştirme yöntemi."
-                            >
-                                <input
-                                    type="checkbox"
-                                    checked={useGrossUp}
-                                    onChange={(e) => setUseGrossUp(e.target.checked)}
-                                    className={styles.grossUpToggleInput}
-                                />
-                                <span>Tam Net Koruma (Brütleştir)</span>
-                            </label>
-                        )}
-
-                        {(targetProfit > 0 || nonBillableTaxCompensation > 0) && isProjectBilled && (
-                            <span className={styles.profitBreakdownNote}>
-                                (Dağıtılan Toplam Kâr & Vergi: {formatCurrency(effectiveProfit)})
-                            </span>
-                        )}
-                    </div>
-
-                    <div className={styles.targetTotalDisplay}>
-                        <span className={styles.targetTotalLabel}>
-                            Müşteriye Sunulacak Kârlı Toplam Tutar
-                        </span>
-                        <span className={styles.targetTotalValue}>
-                            {formatCurrency(totalRawCost + effectiveProfit)}
-                        </span>
-                        <span className={styles.targetTotalSubtitle}>
-                            Ham Maliyet ({formatCurrency(totalRawCost)}) + Net Kâr ({formatCurrency(targetProfit)})
-                            {isProjectBilled && totalTaxCompensation > 0
-                                ? ` + Toplam Vergi Payı (${formatCurrency(effectiveProfit - targetProfit)})`
-                                : ""}
-                        </span>
-                    </div>
-                </div>
-
-                {/* TAX ALERT NOTICE IF PROJECT IS BILLED AND HAS NON-BILLABLE WORK ITEMS */}
-                {isProjectBilled && nonBillableCost > 0 && (
-                    <div className={styles.taxAlertBox}>
-                        <div className={styles.taxAlertIconWrapper}>
-                            <MdInfoOutline size={18} />
-                        </div>
-                        <div className={styles.taxAlertContent}>
-                            <span className={styles.taxAlertTitle}>
-                                Faturasız Kalem Vergi Telafisi Devrede
-                            </span>
-                            <span className={styles.taxAlertDesc}>
-                                Bu proje müşteriye <strong>Faturalı</strong> kesilecektir ancak iş kalemleri içinde toplam <strong>{formatCurrency(nonBillableCost)}</strong> tutarında <strong>fatura kesemeyen (şirketsiz)</strong> iş kalemi bulunmaktadır. Fatura temin edilemediği için resmi muhasebede gider yazılamayan bu tutar şirketinize kâr gibi yansıyarak <strong>%25 = {formatCurrency(nonBillableTaxCompensation)}</strong> vergi yükü doğurur. Hedeflediğiniz <strong>{formatCurrency(targetProfit)}</strong> net kârın erimemesi için bu vergi yükü kâr payı olarak teklif fiyatlarına otomatik eklenmiştir.
-                            </span>
-                        </div>
-                    </div>
-                )}
-                </>
-            )}
-
-            {/* METRICS SUMMARY BAR (MATCHING FINANCE TABLE) */}
-            {selectedProject && (
-                <div className={styles.metricsGroup}>
-                    <div className={styles.metricChip}>
-                        <span className={styles.metricLabel}>Anlaşılan Tutar:</span>
-                        <span className={styles.metricValuePrimary}>
-                            {formatCurrency(agreedPayment)}
-                        </span>
-                    </div>
-                    <div className={styles.metricChip}>
-                        <span className={styles.metricLabel}>Toplam Ham Maliyet:</span>
-                        <span className={styles.metricValueTotal}>
-                            {formatCurrency(totalRawCost)}
-                        </span>
-                    </div>
-                    <div className={styles.metricChip}>
-                        <span className={styles.metricLabel}>Hedef Net Kâr:</span>
-                        <span className={styles.metricValueMarginPositive}>
-                            {formatCurrency(targetProfit)}
-                        </span>
-                    </div>
-                    {isProjectBilled && (
-                        <div className={styles.metricChip}>
-                            <span className={styles.metricLabel}>Kâr Vergisi (%25):</span>
-                            <span style={{ color: "#60a5fa", fontWeight: 700 }}>
-                                {formatCurrency(profitTax)}
-                            </span>
-                        </div>
-                    )}
-                    {isProjectBilled && nonBillableCost > 0 && (
-                        <div className={styles.metricChip}>
-                            <span className={styles.metricLabel}>Faturasız Vergi Telafisi (%25):</span>
-                            <span style={{ color: "#fbbf24", fontWeight: 700 }}>
-                                {formatCurrency(nonBillableTaxCompensation)}
-                            </span>
-                        </div>
-                    )}
-                    {isProjectBilled && (
-                        <div className={styles.metricChip}>
-                            <span className={styles.metricLabel}>Dağıtılan Toplam Marj:</span>
-                            <span style={{ color: "#38bdf8", fontWeight: 700 }}>
-                                {formatCurrency(effectiveProfit)}
-                            </span>
-                        </div>
-                    )}
-                    <div className={styles.metricChip}>
-                        <span className={styles.metricLabel}>Kârlı Teklif Toplamı:</span>
-                        <span
-                            style={{
-                                color: "#34d399",
-                                fontWeight: 800,
-                            }}
-                        >
-                            {formatCurrency(totalRawCost + effectiveProfit)}
-                        </span>
-                    </div>
-                    <div className={styles.metricChip}>
-                        <span className={styles.metricLabel}>Faturalı Maliyet:</span>
-                        <span className={styles.metricValueBillable}>
-                            {formatCurrency(billableCost)}
-                        </span>
-                    </div>
-                    <div className={styles.metricChip}>
-                        <span className={styles.metricLabel}>Faturasız Maliyet:</span>
-                        <span className={styles.metricValueNonBillable}>
-                            {formatCurrency(nonBillableCost)}
-                            {isProjectBilled && nonBillableCost > 0 && " (Vergi Doğuran)"}
-                        </span>
-                    </div>
-                    {agreedPayment > 0 && (
-                        <div className={styles.metricChip}>
-                            <span className={styles.metricLabel}>Net Kalan:</span>
-                            <span
-                                className={
-                                    estimatedMargin >= 0
-                                        ? styles.metricValueMarginPositive
-                                        : styles.metricValueMarginNegative
-                                }
-                            >
-                                {formatCurrency(estimatedMargin)} (%{marginPercent})
-                            </span>
-                        </div>
-                    )}
-                </div>
-            )}
+                    </>
+                );
+            })()}
 
             {/* TABLE SCROLL CONTAINER */}
             <div className={styles.tableScrollWrapper}>
@@ -1377,16 +1457,21 @@ export default function InvoiceCalculatorCard() {
                                     <td className={styles.tableCell}>
                                         <div className={styles.cellProfitContainer}>
                                             <span className={styles.previewProfitPrice}>
-                                                {effectiveProfit > 0
+                                                {effectiveProfit > 0 || roundUpStep > 0
                                                     ? `~${formatCurrency(
-                                                          (parseFloat(newRawCost.replace(/[^\d.-]/g, "")) || 0) +
-                                                              (totalRawCost > 0
-                                                                  ? Math.round(
-                                                                        effectiveProfit *
-                                                                            ((parseFloat(newRawCost.replace(/[^\d.-]/g, "")) || 0) /
-                                                                                (totalRawCost + (parseFloat(newRawCost.replace(/[^\d.-]/g, "")) || 0)))
-                                                                    )
-                                                                  : effectiveProfit)
+                                                          roundUpAmount(
+                                                              (parseFloat(newRawCost.replace(/[^\d.-]/g, "")) || 0) +
+                                                                  (effectiveProfit > 0
+                                                                      ? totalRawCost > 0
+                                                                          ? Math.round(
+                                                                                effectiveProfit *
+                                                                                    ((parseFloat(newRawCost.replace(/[^\d.-]/g, "")) || 0) /
+                                                                                        (totalRawCost + (parseFloat(newRawCost.replace(/[^\d.-]/g, "")) || 0)))
+                                                                            )
+                                                                          : effectiveProfit
+                                                                      : 0),
+                                                              roundUpStep
+                                                          )
                                                       )}`
                                                     : "—"}
                                             </span>
@@ -1488,16 +1573,21 @@ export default function InvoiceCalculatorCard() {
                                                 <td className={styles.tableCell}>
                                                     <div className={styles.cellProfitContainer}>
                                                         <span className={styles.previewProfitPrice}>
-                                                            {effectiveProfit > 0
+                                                            {effectiveProfit > 0 || roundUpStep > 0
                                                                 ? `~${formatCurrency(
-                                                                      (parseFloat(editRawCost.replace(/[^\d.-]/g, "")) || 0) +
-                                                                          (totalRawCost > 0
-                                                                              ? Math.round(
-                                                                                    effectiveProfit *
-                                                                                        ((parseFloat(editRawCost.replace(/[^\d.-]/g, "")) || 0) /
-                                                                                            totalRawCost)
-                                                                                )
-                                                                              : effectiveProfit)
+                                                                      roundUpAmount(
+                                                                          (parseFloat(editRawCost.replace(/[^\d.-]/g, "")) || 0) +
+                                                                              (effectiveProfit > 0
+                                                                                  ? totalRawCost > 0
+                                                                                      ? Math.round(
+                                                                                            effectiveProfit *
+                                                                                                ((parseFloat(editRawCost.replace(/[^\d.-]/g, "")) || 0) /
+                                                                                                    totalRawCost)
+                                                                                        )
+                                                                                      : effectiveProfit
+                                                                                  : 0),
+                                                                          roundUpStep
+                                                                      )
                                                                   )}`
                                                                 : "—"}
                                                         </span>
@@ -1605,18 +1695,23 @@ export default function InvoiceCalculatorCard() {
                                                 {formatCurrency(item.rawCost)}
                                             </td>
                                             {(() => {
-                                                const { profitShare, profitPrice, profitPercent } =
+                                                const { profitShare, profitPrice, roundingDelta, profitPercent } =
                                                     getItemProfitMetrics(item.rawCost);
                                                 return (
                                                     <td className={styles.tableCell}>
                                                         <div className={styles.cellProfitContainer}>
-                                                            {effectiveProfit > 0 ? (
+                                                            {effectiveProfit > 0 || profitShare > 0 ? (
                                                                 <>
                                                                     <span className={styles.cellProfitPrice}>
                                                                         {formatCurrency(profitPrice)}
                                                                     </span>
                                                                     <span className={styles.cellProfitBadge}>
-                                                                        +{formatCurrency(profitShare)} kâr{isProjectBilled ? " (Vergi dahil)" : ""} (%{profitPercent})
+                                                                        {effectiveProfit > 0
+                                                                            ? `+${formatCurrency(profitShare)} kâr${isProjectBilled ? " (Vergi dahil)" : ""} (%${profitPercent})`
+                                                                            : `+${formatCurrency(profitShare)} yuvarlama (%${profitPercent})`}
+                                                                        {roundingDelta > 0 && effectiveProfit > 0
+                                                                            ? ` • ↑+${formatCurrency(roundingDelta)}`
+                                                                            : ""}
                                                                     </span>
                                                                 </>
                                                             ) : (

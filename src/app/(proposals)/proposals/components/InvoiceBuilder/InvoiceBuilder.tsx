@@ -542,7 +542,8 @@ export default function InvoiceBuilder() {
             calc.items,
             calc.targetProfit || 0,
             isProjectBilled,
-            calc.useGrossUp || false
+            calc.useGrossUp || false,
+            calc.roundUpStep || 0
         );
 
         const importedItems: InvoiceItem[] = calc.items.map((item, index) => {

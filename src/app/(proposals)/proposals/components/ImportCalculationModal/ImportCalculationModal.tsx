@@ -112,7 +112,8 @@ export default function ImportCalculationModal({
                                         items,
                                         calc.targetProfit || 0,
                                         isProjectBilled,
-                                        calc.useGrossUp || false
+                                        calc.useGrossUp || false,
+                                        calc.roundUpStep || 0
                                     );
 
                                     const totalOffered = calc.totalOfferedPrice || (calc.totalRawCost + calc.effectiveProfit);

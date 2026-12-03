@@ -12,7 +12,14 @@
 }
 
 .filterDropdown {
-    min-width: 155px;
+    width: auto;
+    min-width: 175px;
+    flex-shrink: 0;
+}
+
+.filterDropdown .dropdownTrigger {
+    height: 34px;
+    padding: 0 0.75rem;
 }
 
 @media (max-width: 768px) {

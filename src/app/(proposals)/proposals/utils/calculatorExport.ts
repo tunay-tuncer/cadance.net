@@ -16,6 +16,7 @@ export interface CalculatorExportInput {
     targetProfit: number;
     isProjectBilled: boolean;
     useGrossUp: boolean;
+    roundUpStep?: number;
     agreedPayment?: number;
 }
 
@@ -66,6 +67,7 @@ const buildExportRowsData = (input: CalculatorExportInput) => {
         targetProfit,
         isProjectBilled,
         useGrossUp,
+        roundUpStep = 0,
         agreedPayment = 0,
     } = input;
 
@@ -73,13 +75,15 @@ const buildExportRowsData = (input: CalculatorExportInput) => {
         workItems,
         targetProfit,
         isProjectBilled,
-        useGrossUp
+        useGrossUp,
+        roundUpStep
     );
     const profitMap = calculateProfitPricesExplicit(
         workItems,
         targetProfit,
         isProjectBilled,
-        useGrossUp
+        useGrossUp,
+        roundUpStep
     );
 
     const billableCost = workItems
@@ -134,6 +138,23 @@ const buildExportRowsData = (input: CalculatorExportInput) => {
         });
     }
 
+    if (totals.roundingExtra > 0 && roundUpStep > 0) {
+        summaryItems.push({
+            label: `Yukarı Yuvarlama Farkı (₺${roundUpStep.toLocaleString("tr-TR")})`,
+            value: totals.roundingExtra,
+        });
+        if (isProjectBilled && totals.roundingTax > 0) {
+            summaryItems.push({
+                label: "Yuvarlama Vergisi (%25)",
+                value: totals.roundingTax,
+            });
+        }
+        summaryItems.push({
+            label: "Yuvarlama Sonrası Net Kâr",
+            value: totals.netProfitAfterRounding,
+        });
+    }
+
     summaryItems.push({
         label: "Müşteriye Sunulacak Kârlı Toplam Tutar",
         value: totals.totalOfferedPrice,
@@ -159,9 +180,13 @@ const buildWorkbookSheets = (
     const { rows, summaryItems } = buildExportRowsData(input);
 
     const calcTitle = input.calculationName.trim() || "Maliyet Hesabı";
+    const roundUpText =
+        input.roundUpStep && input.roundUpStep > 0
+            ? `   |   Yukarı Yuvarlama: ₺${input.roundUpStep.toLocaleString("tr-TR")}`
+            : "";
     const billingSummary = input.isProjectBilled
-        ? `Faturalı Proje (+%25 Vergi)${input.useGrossUp ? " • Tam Net Koruma (Brütleştir) Aktif" : ""}`
-        : "Faturasız Proje (%0 Vergi)";
+        ? `Faturalı Proje (+%25 Vergi)${input.useGrossUp ? " • Tam Net Koruma (Brütleştir) Aktif" : ""}${roundUpText}`
+        : `Faturasız Proje (%0 Vergi)${roundUpText}`;
 
     const headerStyle = {
         fontWeight: "bold" as const,
@@ -850,7 +875,7 @@ const buildPlainMatrix = (input: CalculatorExportInput): Array<Array<string | nu
         "",
         "KALEMLER TOPLAMI",
         totals.totalRawCost,
-        totals.effectiveProfit,
+        totals.effectiveProfit + totals.roundingExtra,
         totals.totalOfferedPrice,
         "",
         "",
