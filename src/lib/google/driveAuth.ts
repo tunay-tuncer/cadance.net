@@ -59,6 +59,11 @@ const writeCachedToken = (uid: string, accessToken: string) => {
     }
 };
 
+export const hasCachedGoogleDriveAccessToken = (): boolean => {
+    const uid = auth.currentUser?.uid || "anonymous";
+    return Boolean(readCachedToken(uid));
+};
+
 export const clearCachedDriveAccessToken = () => {
     memoryToken = null;
     if (typeof window !== "undefined") {

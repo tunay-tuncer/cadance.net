@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useMemo, useRef } from "react";
+import { createPortal } from "react-dom";
 import { useAuth } from "@/context/AuthContext";
 import {
     ProjectItem,
@@ -23,6 +24,7 @@ import {
 } from "@/lib/fireabase/projectCalculationService";
 import {
     calculateCalculationTotals,
+    calculateProfitPricesExplicit,
     ROUND_UP_OPTIONS,
     roundUpAmount,
 } from "../../utils/calculatorMath";
@@ -52,6 +54,8 @@ import {
     MdDragIndicator,
     MdKeyboardArrowUp,
     MdKeyboardArrowDown,
+    MdArchitecture,
+    MdUndo,
 } from "react-icons/md";
 import { TbCalculator, TbReceiptTax } from "react-icons/tb";
 import CalculatorCalculationBar from "./CalculatorCalculationBar";
@@ -80,6 +84,7 @@ export default function InvoiceCalculatorCard() {
 
     // 2. Calculations (Multiple Calculation Scenarios per Project)
     const [calculations, setCalculations] = useState<ProjectCalculationRecord[]>([]);
+    const [calculationsLoadedProjectId, setCalculationsLoadedProjectId] = useState<string>("");
     const [selectedCalculationId, setSelectedCalculationId] = useState<string | null>(null);
     const [activeCalculationName, setActiveCalculationName] = useState<string>("");
     const [hasUnsavedChanges, setHasUnsavedChanges] = useState<boolean>(false);
@@ -98,6 +103,7 @@ export default function InvoiceCalculatorCard() {
     // 4. Work Items State (for active calculation)
     const [workItems, setWorkItems] = useState<InvoiceWorkItem[]>([]);
     const [legacyWorkItems, setLegacyWorkItems] = useState<InvoiceWorkItem[]>([]);
+    const [legacyItemsLoadedProjectId, setLegacyItemsLoadedProjectId] = useState<string>("");
 
     // 5. Search & Filter State
     const [searchQuery, setSearchQuery] = useState<string>("");
@@ -110,6 +116,8 @@ export default function InvoiceCalculatorCard() {
     const [newDescription, setNewDescription] = useState<string>("");
     const [newRawCost, setNewRawCost] = useState<string>("");
     const [newCanBeBilled, setNewCanBeBilled] = useState<boolean>(true);
+    const [newIsConsultingFee, setNewIsConsultingFee] = useState<boolean>(false);
+    const newNameInputRef = useRef<HTMLInputElement>(null);
 
     // 7. Inline Edit Row State
     const [editingItemId, setEditingItemId] = useState<string | null>(null);
@@ -118,6 +126,7 @@ export default function InvoiceCalculatorCard() {
     const [editDescription, setEditDescription] = useState<string>("");
     const [editRawCost, setEditRawCost] = useState<string>("");
     const [editCanBeBilled, setEditCanBeBilled] = useState<boolean>(true);
+    const [editIsConsultingFee, setEditIsConsultingFee] = useState<boolean>(false);
 
     // 8. Drag & Drop Reorder State
     const [draggedItemId, setDraggedItemId] = useState<string | null>(null);
@@ -133,16 +142,28 @@ export default function InvoiceCalculatorCard() {
     const [showTaxNoticeDetails, setShowTaxNoticeDetails] = useState<boolean>(false);
     const [exportNotice, setExportNotice] = useState<{
         type: "success" | "info" | "error";
+        title: string;
         message: string;
         actionUrl?: string;
         actionLabel?: string;
+        onAction?: () => void;
     } | null>(null);
     const exportNoticeTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+    // 10. Undo Buffer for Deleted Work Item
+    const [lastDeletedItem, setLastDeletedItem] = useState<{
+        item: InvoiceWorkItem;
+        index: number;
+    } | null>(null);
+    const undoTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
     useEffect(() => {
         return () => {
             if (exportNoticeTimeoutRef.current) {
                 clearTimeout(exportNoticeTimeoutRef.current);
+            }
+            if (undoTimeoutRef.current) {
+                clearTimeout(undoTimeoutRef.current);
             }
         };
     }, []);
@@ -166,41 +187,100 @@ export default function InvoiceCalculatorCard() {
         return () => unsubscribe();
     }, [user?.uid, selectedProjectId]);
 
+    // Helpers to cleanly apply or reset active calculation state
+    const resetActiveCalculationState = () => {
+        setSelectedCalculationId(null);
+        setActiveCalculationName("");
+        setTargetProfit(0);
+        setTargetProfitInput("");
+        setUseGrossUp(false);
+        setRoundUpStep(0);
+        setWorkItems([]);
+        setGoogleSheetFullId("");
+        setGoogleSheetFullUrl("");
+        setGoogleSheetClientId("");
+        setGoogleSheetClientUrl("");
+        setEditingItemId(null);
+        setIsAddingRow(false);
+        setLastDeletedItem(null);
+        setHasUnsavedChanges(false);
+    };
+
+    const applyCalculationRecord = (calc: ProjectCalculationRecord) => {
+        setSelectedCalculationId(calc.id);
+        setActiveCalculationName(calc.name);
+        setTargetProfit(calc.targetProfit || 0);
+        setTargetProfitInput(
+            calc.targetProfit > 0 ? calc.targetProfit.toLocaleString("tr-TR") : ""
+        );
+        setUseGrossUp(Boolean(calc.useGrossUp));
+        setRoundUpStep(Number(calc.roundUpStep) || 0);
+        setWorkItems(calc.items || []);
+        setGoogleSheetFullId(calc.googleSheetFullId || "");
+        setGoogleSheetFullUrl(calc.googleSheetFullUrl || "");
+        setGoogleSheetClientId(calc.googleSheetClientId || "");
+        setGoogleSheetClientUrl(calc.googleSheetClientUrl || "");
+        setEditingItemId(null);
+        setIsAddingRow(false);
+        setLastDeletedItem(null);
+        setHasUnsavedChanges(false);
+    };
+
     // Subscribe to calculations for selected project
     useEffect(() => {
         if (!user?.uid || !selectedProjectId) {
             setCalculations([]);
+            setCalculationsLoadedProjectId("");
             setSelectedCalculationId(null);
             return;
         }
+
+        let isActive = true;
+        setCalculations([]);
+        setCalculationsLoadedProjectId("");
 
         const unsubscribe = subscribeToProjectCalculations(
             user.uid,
             selectedProjectId,
             (fetchedCalcs) => {
+                if (!isActive) return;
                 setCalculations(fetchedCalcs);
+                setCalculationsLoadedProjectId(selectedProjectId);
             }
         );
 
-        return () => unsubscribe();
+        return () => {
+            isActive = false;
+            unsubscribe();
+        };
     }, [user?.uid, selectedProjectId]);
 
     // Fallback: Subscribe to legacy work items for project if needed
     useEffect(() => {
         if (!user?.uid || !selectedProjectId) {
             setLegacyWorkItems([]);
+            setLegacyItemsLoadedProjectId("");
             return;
         }
+
+        let isActive = true;
+        setLegacyWorkItems([]);
+        setLegacyItemsLoadedProjectId("");
 
         const unsubscribe = subscribeToProjectWorkItems(
             user.uid,
             selectedProjectId,
             (fetched) => {
+                if (!isActive) return;
                 setLegacyWorkItems(fetched);
+                setLegacyItemsLoadedProjectId(selectedProjectId);
             }
         );
 
-        return () => unsubscribe();
+        return () => {
+            isActive = false;
+            unsubscribe();
+        };
     }, [user?.uid, selectedProjectId]);
 
     // Currently selected project
@@ -218,9 +298,10 @@ export default function InvoiceCalculatorCard() {
         }
     }, [selectedProjectId]);
 
-    // Auto-select latest calculation ONLY when project calculations are first loaded or project changes
+    // Auto-select latest calculation ONLY after Firestore snapshot for THIS project has arrived
     useEffect(() => {
         if (!selectedProjectId) return;
+        if (calculationsLoadedProjectId !== selectedProjectId) return;
 
         // If a calculation was just moved/reassigned to this project, latch onto it
         if (pendingMovedCalculationIdRef.current) {
@@ -228,48 +309,22 @@ export default function InvoiceCalculatorCard() {
             if (movedCalc) {
                 pendingMovedCalculationIdRef.current = null;
                 loadedProjectIdRef.current = selectedProjectId;
-                setSelectedCalculationId(movedCalc.id);
-                setActiveCalculationName(movedCalc.name);
-                setTargetProfit(movedCalc.targetProfit || 0);
-                setTargetProfitInput(movedCalc.targetProfit > 0 ? movedCalc.targetProfit.toLocaleString("tr-TR") : "");
-                setUseGrossUp(Boolean(movedCalc.useGrossUp));
-                setRoundUpStep(Number(movedCalc.roundUpStep) || 0);
-                setWorkItems(movedCalc.items || []);
-                setGoogleSheetFullId(movedCalc.googleSheetFullId || "");
-                setGoogleSheetFullUrl(movedCalc.googleSheetFullUrl || "");
-                setGoogleSheetClientId(movedCalc.googleSheetClientId || "");
-                setGoogleSheetClientUrl(movedCalc.googleSheetClientUrl || "");
-                setHasUnsavedChanges(false);
-                return;
+                applyCalculationRecord(movedCalc);
             }
+            return;
         }
 
         // Only auto-load if we haven't loaded the initial calculation for this project yet
         if (loadedProjectIdRef.current !== selectedProjectId) {
-            if (pendingMovedCalculationIdRef.current) {
-                // Moving in progress; wait for target calculations snapshot
-                return;
-            }
-
             if (calculations.length > 0) {
                 loadedProjectIdRef.current = selectedProjectId;
-                const latest = calculations[0];
-                setSelectedCalculationId(latest.id);
-                setActiveCalculationName(latest.name);
-                setTargetProfit(latest.targetProfit || 0);
-                setTargetProfitInput(latest.targetProfit > 0 ? latest.targetProfit.toLocaleString("tr-TR") : "");
-                setUseGrossUp(Boolean(latest.useGrossUp));
-                setRoundUpStep(Number(latest.roundUpStep) || 0);
-                setWorkItems(latest.items || []);
-                setGoogleSheetFullId(latest.googleSheetFullId || "");
-                setGoogleSheetFullUrl(latest.googleSheetFullUrl || "");
-                setGoogleSheetClientId(latest.googleSheetClientId || "");
-                setGoogleSheetClientUrl(latest.googleSheetClientUrl || "");
-                setHasUnsavedChanges(false);
+                applyCalculationRecord(calculations[0]);
             } else if (selectedProject) {
-                // If legacy items exist, load them as "Hesap 1 (Mevcut Kalemler)"
+                // Wait for legacy work items snapshot for this project before falling back to blank
+                if (legacyItemsLoadedProjectId !== selectedProjectId) return;
+
+                loadedProjectIdRef.current = selectedProjectId;
                 if (legacyWorkItems.length > 0) {
-                    loadedProjectIdRef.current = selectedProjectId;
                     const profit = Number(selectedProject.targetProfit) || 0;
                     setSelectedCalculationId(null);
                     setActiveCalculationName(`${selectedProject.name} - Hesap 1`);
@@ -282,55 +337,61 @@ export default function InvoiceCalculatorCard() {
                     setGoogleSheetFullUrl("");
                     setGoogleSheetClientId("");
                     setGoogleSheetClientUrl("");
+                    setEditingItemId(null);
+                    setIsAddingRow(false);
                     setHasUnsavedChanges(false);
                 } else {
-                    loadedProjectIdRef.current = selectedProjectId;
-                    setSelectedCalculationId(null);
-                    setActiveCalculationName("");
-                    setTargetProfit(0);
-                    setTargetProfitInput("");
-                    setUseGrossUp(false);
-                    setRoundUpStep(0);
-                    setWorkItems([]);
-                    setGoogleSheetFullId("");
-                    setGoogleSheetFullUrl("");
-                    setGoogleSheetClientId("");
-                    setGoogleSheetClientUrl("");
-                    setHasUnsavedChanges(false);
+                    resetActiveCalculationState();
                 }
             }
         }
-    }, [selectedProjectId, calculations, selectedProject, legacyWorkItems]);
+    }, [
+        selectedProjectId,
+        calculations,
+        calculationsLoadedProjectId,
+        selectedProject,
+        legacyWorkItems,
+        legacyItemsLoadedProjectId,
+    ]);
 
-    // Financial Metrics Calculations
+    // Financial Metrics Calculations (Single Source of Truth from calculatorMath)
     const agreedPayment = selectedProject?.agreedPayment || 0;
-    const totalRawCost = workItems.reduce((acc, item) => acc + (Number(item.rawCost) || 0), 0);
-    const billableCost = workItems
-        .filter((item) => item.canBeBilled)
-        .reduce((acc, item) => acc + (Number(item.rawCost) || 0), 0);
-    const nonBillableCost = workItems
-        .filter((item) => !item.canBeBilled)
-        .reduce((acc, item) => acc + (Number(item.rawCost) || 0), 0);
+    const isProjectBilled = Boolean(selectedProject?.isBilled);
+
+    const calculationTotals = useMemo(() => {
+        return calculateCalculationTotals(
+            workItems,
+            targetProfit,
+            isProjectBilled,
+            useGrossUp,
+            roundUpStep
+        );
+    }, [workItems, targetProfit, isProjectBilled, useGrossUp, roundUpStep]);
+
+    const itemProfitMap = useMemo(() => {
+        return calculateProfitPricesExplicit(
+            workItems,
+            targetProfit,
+            isProjectBilled,
+            useGrossUp,
+            roundUpStep
+        );
+    }, [workItems, targetProfit, isProjectBilled, useGrossUp, roundUpStep]);
+
+    const {
+        totalRawCost,
+        billableCost,
+        nonBillableCost,
+        consultingFeeTotal,
+        profitTax,
+        nonBillableTaxCompensation,
+        effectiveProfit,
+        distributableProfit,
+        totalTaxAmount,
+    } = calculationTotals;
+
     const estimatedMargin = agreedPayment - totalRawCost;
     const marginPercent = agreedPayment > 0 ? ((estimatedMargin / agreedPayment) * 100).toFixed(0) : "0";
-
-    // 25% Income Tax & Non-Billable Tax Compensation Logic (when project is billed)
-    const isProjectBilled = Boolean(selectedProject?.isBilled);
-    const incomeTaxRate = isProjectBilled ? 0.25 : 0;
-
-    const profitTax = isProjectBilled ? Math.round(targetProfit * incomeTaxRate) : 0;
-    const nonBillableTaxCompensation = isProjectBilled ? Math.round(nonBillableCost * incomeTaxRate) : 0;
-    const totalTaxCompensation = profitTax + nonBillableTaxCompensation;
-
-    const effectiveProfit = useMemo(() => {
-        if (!isProjectBilled) return targetProfit;
-        if (targetProfit <= 0 && nonBillableCost <= 0) return 0;
-
-        if (useGrossUp) {
-            return Math.round((targetProfit + nonBillableTaxCompensation) / 0.75);
-        }
-        return targetProfit + totalTaxCompensation;
-    }, [isProjectBilled, targetProfit, totalTaxCompensation, nonBillableTaxCompensation, useGrossUp]);
 
     // Filtered Work Items
     const displayedItems = useMemo(() => {
@@ -342,8 +403,8 @@ export default function InvoiceCalculatorCard() {
 
             if (!matchesSearch) return false;
 
-            if (billableFilter === "BILLABLE") return item.canBeBilled;
-            if (billableFilter === "NON_BILLABLE") return !item.canBeBilled;
+            if (billableFilter === "BILLABLE") return !item.isConsultingFee && item.canBeBilled;
+            if (billableFilter === "NON_BILLABLE") return !item.isConsultingFee && !item.canBeBilled;
             return true;
         });
     }, [workItems, searchQuery, billableFilter]);
@@ -376,68 +437,73 @@ export default function InvoiceCalculatorCard() {
         setHasUnsavedChanges(true);
     };
 
-    // Calculate proportional profit share (and optional round-up) for an individual work item
-    const getItemProfitMetrics = (itemCost: number) => {
-        let baseShare = 0;
-        if (effectiveProfit > 0) {
-            if (totalRawCost > 0) {
-                baseShare = Math.round(effectiveProfit * (itemCost / totalRawCost));
-            } else if (workItems.length > 0) {
-                baseShare = Math.round(effectiveProfit / workItems.length);
-            }
-        }
-
-        const baseProfitPrice = itemCost + baseShare;
-        const profitPrice =
-            roundUpStep > 0 ? roundUpAmount(baseProfitPrice, roundUpStep) : baseProfitPrice;
-        const roundingDelta = profitPrice - baseProfitPrice;
-        const profitShare = profitPrice - itemCost;
-        const profitPercent = itemCost > 0 ? ((profitShare / itemCost) * 100).toFixed(0) : "0";
-
-        const netShare =
-            isProjectBilled && effectiveProfit > 0
-                ? Math.round(baseShare * (targetProfit / (effectiveProfit || 1))) + roundingDelta
-                : profitShare;
-        const taxShare = profitShare - netShare;
-
-        return {
-            profitShare,
-            netProfitShare: netShare,
-            taxShare,
-            profitPrice,
-            roundingDelta,
-            profitPercent,
-        };
-    };
-
-    // Prepare new row auto-number
-    const handleStartAddRow = () => {
+    // Prepare new row auto-number (regular work item or architectural consulting fee)
+    const handleStartAddRow = (asConsultingFee: boolean = false) => {
         const nextNumber = String(workItems.length + 1).padStart(2, "0");
         setNewNumber(nextNumber);
-        setNewName("");
-        setNewDescription("");
+        setNewName(asConsultingFee ? "Mimari Danışmanlık Ücreti" : "");
+        setNewDescription(
+            asConsultingFee ? "Mimari tasarım, proje yönetimi ve danışmanlık hizmeti" : ""
+        );
         setNewRawCost("");
         setNewCanBeBilled(true);
+        setNewIsConsultingFee(asConsultingFee);
         setIsAddingRow(true);
     };
 
-    // Save new work item to active calculation
-    const handleSaveNewItem = () => {
+    // Save new work item to active calculation (Shift+Enter keeps row open for fast batch entry)
+    const handleSaveNewItem = (keepAdding: boolean = false) => {
         if (!newName.trim()) return;
 
+        const nextCount = workItems.length + 1;
         const newItem: InvoiceWorkItem = {
             id: `item_${Date.now()}_${Math.random().toString(36).substr(2, 5)}`,
             projectId: selectedProjectId,
-            number: newNumber.trim() || String(workItems.length + 1).padStart(2, "0"),
+            number: newNumber.trim() || String(nextCount).padStart(2, "0"),
             name: newName.trim(),
             description: newDescription.trim(),
             rawCost: parseFloat(newRawCost.replace(/[^\d.-]/g, "")) || 0,
-            canBeBilled: newCanBeBilled,
+            canBeBilled: newIsConsultingFee ? true : newCanBeBilled,
+            isConsultingFee: newIsConsultingFee,
         };
 
         setWorkItems((prev) => [...prev, newItem]);
         setHasUnsavedChanges(true);
-        setIsAddingRow(false);
+
+        if (keepAdding) {
+            setNewNumber(String(nextCount + 1).padStart(2, "0"));
+            setNewName("");
+            setNewDescription("");
+            setNewRawCost("");
+            setNewCanBeBilled(true);
+            setNewIsConsultingFee(false);
+            requestAnimationFrame(() => newNameInputRef.current?.focus());
+        } else {
+            setIsAddingRow(false);
+        }
+    };
+
+    const handleNewRowKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+        if (e.key === "Enter") {
+            e.preventDefault();
+            handleSaveNewItem(e.shiftKey);
+        } else if (e.key === "Escape") {
+            e.preventDefault();
+            setIsAddingRow(false);
+        }
+    };
+
+    const handleEditRowKeyDown = (
+        e: React.KeyboardEvent<HTMLInputElement>,
+        itemId: string
+    ) => {
+        if (e.key === "Enter") {
+            e.preventDefault();
+            handleSaveEdit(itemId);
+        } else if (e.key === "Escape") {
+            e.preventDefault();
+            setEditingItemId(null);
+        }
     };
 
     // Start editing item
@@ -448,6 +514,7 @@ export default function InvoiceCalculatorCard() {
         setEditDescription(item.description);
         setEditRawCost(String(item.rawCost));
         setEditCanBeBilled(item.canBeBilled);
+        setEditIsConsultingFee(Boolean(item.isConsultingFee));
     };
 
     // Save edited item
@@ -461,7 +528,8 @@ export default function InvoiceCalculatorCard() {
                     name: editName.trim() || item.name,
                     description: editDescription.trim(),
                     rawCost: parseFloat(editRawCost.replace(/[^\d.-]/g, "")) || 0,
-                    canBeBilled: editCanBeBilled,
+                    canBeBilled: editIsConsultingFee ? true : editCanBeBilled,
+                    isConsultingFee: editIsConsultingFee,
                 };
             })
         );
@@ -482,10 +550,58 @@ export default function InvoiceCalculatorCard() {
         setHasUnsavedChanges(true);
     };
 
-    // Delete item (renumbers remaining items sequentially)
+    // Restore the most recently deleted work item to its original position
+    const handleUndoDelete = (target?: { item: InvoiceWorkItem; index: number }) => {
+        const snapshot = target || lastDeletedItem;
+        if (!snapshot) return;
+
+        if (undoTimeoutRef.current) {
+            clearTimeout(undoTimeoutRef.current);
+            undoTimeoutRef.current = null;
+        }
+
+        setWorkItems((prev) => {
+            if (prev.some((w) => w.id === snapshot.item.id)) return prev;
+            const next = [...prev];
+            const insertAt = Math.min(snapshot.index, next.length);
+            next.splice(insertAt, 0, snapshot.item);
+            return renumberWorkItems(next);
+        });
+        setLastDeletedItem(null);
+        setHasUnsavedChanges(true);
+        setExportNotice(null);
+    };
+
+    // Delete item (renumbers remaining items sequentially and offers 7s Undo toast)
     const handleDelete = (id: string) => {
+        const deletedIndex = workItems.findIndex((item) => item.id === id);
+        if (deletedIndex === -1) return;
+        const deletedItem = workItems[deletedIndex];
+
         setWorkItems((prev) => renumberWorkItems(prev.filter((item) => item.id !== id)));
         setHasUnsavedChanges(true);
+
+        const undoSnapshot = { item: deletedItem, index: deletedIndex };
+        setLastDeletedItem(undoSnapshot);
+
+        if (undoTimeoutRef.current) {
+            clearTimeout(undoTimeoutRef.current);
+        }
+        undoTimeoutRef.current = setTimeout(() => {
+            setLastDeletedItem(null);
+            undoTimeoutRef.current = null;
+        }, 7000);
+
+        showExportNotice(
+            "info",
+            "İş kalemi silindi",
+            `"${deletedItem.name}" listeden kaldırıldı.`,
+            7000,
+            {
+                label: "Geri Al (Ctrl+Z)",
+                onAction: () => handleUndoDelete(undoSnapshot),
+            }
+        );
     };
 
     // Reorder Helpers (Drag-and-Drop + Up/Down controls)
@@ -748,23 +864,21 @@ export default function InvoiceCalculatorCard() {
         }
     };
 
-    // Calculation totals for display and transfer
-    const calculationTotals = useMemo(() => {
-        return calculateCalculationTotals(workItems, targetProfit, isProjectBilled, useGrossUp, roundUpStep);
-    }, [workItems, targetProfit, isProjectBilled, useGrossUp, roundUpStep]);
-
     // Spreadsheet Export Handlers (Excel / Google Sheets / CSV)
     const showExportNotice = (
         type: "success" | "info" | "error",
+        title: string,
         message: string,
         durationMs: number = 6000,
-        action?: { url: string; label: string }
+        action?: { url?: string; label: string; onAction?: () => void }
     ) => {
         setExportNotice({
             type,
+            title,
             message,
             actionUrl: action?.url,
             actionLabel: action?.label,
+            onAction: action?.onAction,
         });
         if (exportNoticeTimeoutRef.current) {
             clearTimeout(exportNoticeTimeoutRef.current);
@@ -775,6 +889,8 @@ export default function InvoiceCalculatorCard() {
     };
 
     const getExportPayload = () => ({
+        projectId: selectedProjectId,
+        calculationId: selectedCalculationId,
         projectName: selectedProject?.name || "Proje",
         calculationName:
             activeCalculationName.trim() || `${selectedProject?.name || "Proje"} - Maliyet Hesabı`,
@@ -791,10 +907,19 @@ export default function InvoiceCalculatorCard() {
         setIsExporting(true);
         try {
             await exportCalculatorToExcel(getExportPayload());
-            showExportNotice("success", "Excel dosyası (.xlsx — 2 sayfa) başarıyla indirildi.", 4500);
+            showExportNotice(
+                "success",
+                "Excel dosyası indirildi",
+                "2 sayfalı (.xlsx) çalışma kitabı hatasız oluşturuldu.",
+                5000
+            );
         } catch (error) {
             console.error("Excel dışa aktarma hatası:", error);
-            showExportNotice("error", "Excel dosyası oluşturulurken bir hata oluştu.");
+            showExportNotice(
+                "error",
+                "Excel dışa aktarma hatası",
+                "Excel dosyası oluşturulurken bir hata oluştu."
+            );
         } finally {
             setIsExporting(false);
         }
@@ -837,23 +962,23 @@ export default function InvoiceCalculatorCard() {
                 }
             }
 
-            const label =
+            const title =
                 mode === "clientOnly"
                     ? result.wasUpdated
-                        ? "Mevcut Müşteri Teklifi Google Sheets üzerinde güncellendi (aynı link)!"
-                        : "Yeni Müşteri Teklifi Google Sheets'e aktarıldı!"
+                        ? "Müşteri Teklifi hatasız güncellendi"
+                        : "Müşteri Teklifi hatasız oluşturuldu"
                     : result.wasUpdated
-                        ? "Mevcut Teklif Hesabı (2 sayfa) Google Sheets üzerinde güncellendi (aynı link)!"
-                        : "Yeni Teklif Hesabı (2 sayfa) Google Sheets'e aktarıldı!";
+                        ? "Google Sheets dosyası hatasız güncellendi"
+                        : "Google Sheets dosyası hatasız oluşturuldu";
 
-            showExportNotice(
-                "success",
-                result.popupOpened
-                    ? `${label} Yeni sekmede açıldı.`
-                    : `${label} Açmak için yandaki bağlantıya tıklayın.`,
-                12000,
-                { url: result.url, label: "Google Sheets'te Aç ↗" }
-            );
+            const detail = result.popupOpened
+                ? `"${result.name}" yeni sekmede açıldı.`
+                : `"${result.name}" hazır. Tarayıcınız yeni sekmeyi engellediyse aşağıdaki butonla açabilirsiniz.`;
+
+            showExportNotice("success", title, detail, 12000, {
+                url: result.url,
+                label: "Google Sheets'te Aç ↗",
+            });
         } catch (error: unknown) {
             const code =
                 typeof error === "object" && error !== null && "code" in error
@@ -862,6 +987,7 @@ export default function InvoiceCalculatorCard() {
             if (code === "auth/popup-closed-by-user" || code === "auth/cancelled-popup-request") {
                 showExportNotice(
                     "info",
+                    "İşlem iptal edildi",
                     "Google izin penceresi kapatıldı. Dilediğiniz zaman tekrar deneyebilirsiniz.",
                     4500
                 );
@@ -871,7 +997,7 @@ export default function InvoiceCalculatorCard() {
                     error instanceof Error && error.message
                         ? error.message
                         : "Google Sheets aktarımı sırasında bir hata oluştu.";
-                showExportNotice("error", msg, 9000);
+                showExportNotice("error", "Google Sheets hatası", msg, 9000);
             }
         } finally {
             setIsExporting(false);
@@ -884,12 +1010,17 @@ export default function InvoiceCalculatorCard() {
             exportCalculatorToCsv(getExportPayload());
             showExportNotice(
                 "success",
-                "CSV dosyası indirildi. Google Sheets'te Dosya > İçe Aktar > Yükle ile doğrudan açabilirsiniz.",
-                6000
+                "CSV dosyası indirildi",
+                "UTF-8 CSV dosyası hatasız oluşturuldu.",
+                5500
             );
         } catch (error) {
             console.error("CSV dışa aktarma hatası:", error);
-            showExportNotice("error", "CSV dosyası oluşturulurken bir hata oluştu.");
+            showExportNotice(
+                "error",
+                "CSV dışa aktarma hatası",
+                "CSV dosyası oluşturulurken bir hata oluştu."
+            );
         }
     };
 
@@ -953,6 +1084,56 @@ export default function InvoiceCalculatorCard() {
         }
     };
 
+    // Global Keyboard Shortcuts (Ctrl/Cmd+S to Save, Ctrl/Cmd+Z to Undo Delete) & Unsaved Tab Guard
+    const saveHandlerRef = useRef(handleSaveCalculation);
+    saveHandlerRef.current = handleSaveCalculation;
+    const undoHandlerRef = useRef(() => handleUndoDelete());
+    undoHandlerRef.current = () => handleUndoDelete();
+
+    useEffect(() => {
+        const handleGlobalKeyDown = (e: KeyboardEvent) => {
+            const isMod = e.ctrlKey || e.metaKey;
+            if (!isMod) return;
+
+            const key = e.key.toLowerCase();
+
+            // Ctrl/Cmd + S => Save current calculation
+            if (key === "s") {
+                if (!selectedProjectId || isSaving) return;
+                e.preventDefault();
+                saveHandlerRef.current();
+                return;
+            }
+
+            // Ctrl/Cmd + Z => Undo recently deleted item (only when not typing in a text field)
+            if (key === "z" && !e.shiftKey && lastDeletedItem) {
+                const activeEl = document.activeElement as HTMLElement | null;
+                const tag = activeEl?.tagName?.toLowerCase();
+                const isEditable =
+                    tag === "input" ||
+                    tag === "textarea" ||
+                    Boolean(activeEl?.isContentEditable);
+                if (!isEditable) {
+                    e.preventDefault();
+                    undoHandlerRef.current();
+                }
+            }
+        };
+
+        window.addEventListener("keydown", handleGlobalKeyDown);
+        return () => window.removeEventListener("keydown", handleGlobalKeyDown);
+    }, [selectedProjectId, isSaving, lastDeletedItem]);
+
+    useEffect(() => {
+        if (!hasUnsavedChanges) return;
+        const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+            e.preventDefault();
+            e.returnValue = "";
+        };
+        window.addEventListener("beforeunload", handleBeforeUnload);
+        return () => window.removeEventListener("beforeunload", handleBeforeUnload);
+    }, [hasUnsavedChanges]);
+
     return (
         <div className={styles.calculatorCard}>
             {/* TOP MANAGEMENT BAR: PROJECT SELECTION, CALCULATION SELECTOR, NAME & ACTIONS */}
@@ -960,9 +1141,21 @@ export default function InvoiceCalculatorCard() {
                 projects={projects}
                 selectedProjectId={selectedProjectId}
                 onSelectProject={(id) => {
+                    if (id === selectedProjectId) return;
+                    if (hasUnsavedChanges) {
+                        const confirmSwitch = window.confirm(
+                            "Mevcut hesapta kaydedilmemiş değişiklikler var. Başka bir projeye geçmek istediğinize emin misiniz?"
+                        );
+                        if (!confirmSwitch) return;
+                    }
                     loadedProjectIdRef.current = "";
+                    pendingMovedCalculationIdRef.current = null;
+                    setCalculations([]);
+                    setCalculationsLoadedProjectId("");
+                    setLegacyWorkItems([]);
+                    setLegacyItemsLoadedProjectId("");
+                    resetActiveCalculationState();
                     setSelectedProjectId(id);
-                    setSelectedCalculationId(null);
                 }}
                 projectsLoading={projectsLoading}
                 calculations={calculations}
@@ -990,49 +1183,68 @@ export default function InvoiceCalculatorCard() {
                 onExportCsv={handleExportCsv}
             />
 
-            {/* EXPORT FEEDBACK NOTICE */}
-            {exportNotice && (
-                <div
-                    className={`${styles.exportNoticeBanner} ${
-                        exportNotice.type === "error"
-                            ? styles.exportNoticeError
-                            : exportNotice.type === "info"
-                                ? styles.exportNoticeInfo
-                                : styles.exportNoticeSuccess
-                    }`}
-                    role="status"
-                    aria-live="polite"
-                >
-                    <div className={styles.exportNoticeContent}>
-                        {exportNotice.type === "error" ? (
-                            <MdInfoOutline size={16} />
-                        ) : (
-                            <MdCheck size={16} />
-                        )}
-                        <span>{exportNotice.message}</span>
-                    </div>
-                    <div className={styles.exportNoticeActions}>
-                        {exportNotice.actionUrl && exportNotice.actionLabel && (
-                            <a
-                                href={exportNotice.actionUrl}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className={styles.exportNoticeActionLink}
+            {/* FLOATING EXPORT FEEDBACK TOAST (rendered in document.body to avoid backdrop-filter/overflow clipping) */}
+            {exportNotice &&
+                typeof document !== "undefined" &&
+                createPortal(
+                    <div
+                        className={`${styles.exportToast} ${
+                            exportNotice.type === "error"
+                                ? styles.exportNoticeError
+                                : exportNotice.type === "info"
+                                    ? styles.exportNoticeInfo
+                                    : styles.exportNoticeSuccess
+                        }`}
+                        role="status"
+                        aria-live="polite"
+                    >
+                        <div className={styles.exportToastHeader}>
+                            <div className={styles.exportToastTitleRow}>
+                                <span className={styles.exportToastIcon}>
+                                    {exportNotice.type === "error" ? (
+                                        <MdInfoOutline size={17} />
+                                    ) : (
+                                        <MdCheck size={17} />
+                                    )}
+                                </span>
+                                <span className={styles.exportToastTitle}>{exportNotice.title}</span>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setExportNotice(null)}
+                                className={styles.exportNoticeClose}
+                                aria-label="Bildirimi kapat"
                             >
-                                {exportNotice.actionLabel}
-                            </a>
+                                <MdClose size={15} />
+                            </button>
+                        </div>
+                        <p className={styles.exportToastMessage}>{exportNotice.message}</p>
+                        {exportNotice.actionLabel && (exportNotice.actionUrl || exportNotice.onAction) && (
+                            <div className={styles.exportNoticeActions}>
+                                {exportNotice.actionUrl ? (
+                                    <a
+                                        href={exportNotice.actionUrl}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className={styles.exportNoticeActionLink}
+                                    >
+                                        {exportNotice.actionLabel}
+                                    </a>
+                                ) : (
+                                    <button
+                                        type="button"
+                                        onClick={exportNotice.onAction}
+                                        className={styles.exportNoticeUndoBtn}
+                                    >
+                                        <MdUndo size={15} />
+                                        <span>{exportNotice.actionLabel}</span>
+                                    </button>
+                                )}
+                            </div>
                         )}
-                        <button
-                            type="button"
-                            onClick={() => setExportNotice(null)}
-                            className={styles.exportNoticeClose}
-                            aria-label="Bildirimi kapat"
-                        >
-                            <MdClose size={15} />
-                        </button>
-                    </div>
-                </div>
-            )}
+                    </div>,
+                    document.body
+                )}
 
             {/* HEADER & INLINE FILTER TOOLBAR */}
             <div className={styles.headerArea}>
@@ -1086,9 +1298,6 @@ export default function InvoiceCalculatorCard() {
             {/* PRICING & PROFIT STUDIO DASHBOARD */}
             {selectedProject && (() => {
                 const hasRoundingGain = roundUpStep > 0 && calculationTotals.roundingExtra > 0;
-                const totalTaxAmount = isProjectBilled
-                    ? (effectiveProfit - targetProfit) + calculationTotals.roundingTax
-                    : 0;
                 const netMarginPercent =
                     calculationTotals.totalOfferedPrice > 0
                         ? ((calculationTotals.netProfitAfterRounding / calculationTotals.totalOfferedPrice) * 100).toFixed(1)
@@ -1131,7 +1340,7 @@ export default function InvoiceCalculatorCard() {
                                         </div>
                                     </div>
 
-                                    {isProjectBilled && (targetProfit > 0 || nonBillableCost > 0) && (
+                                    {isProjectBilled && (targetProfit > 0 || nonBillableCost > 0 || consultingFeeTotal > 0) && (
                                         <label
                                             className={`${styles.grossUpToggleWrapper} ${useGrossUp ? styles.grossUpToggleActive : ""}`}
                                             title="Vergi telafisinin de vergisini hesaba katarak kasanıza net hedef kârın kalmasını sağlayan tam brütleştirme yöntemi."
@@ -1213,7 +1422,7 @@ export default function InvoiceCalculatorCard() {
                                         <span className={styles.kpiLabel}>
                                             {hasRoundingGain
                                                 ? "Yuvarlama Sonrası Net Kâr"
-                                                : "Hedef Net Kâr"}
+                                                : "Net Kâr"}
                                         </span>
                                         <span className={styles.kpiMarginPill}>%{netMarginPercent}</span>
                                     </div>
@@ -1223,11 +1432,16 @@ export default function InvoiceCalculatorCard() {
                                     <span className={styles.kpiSubtext}>
                                         {hasRoundingGain ? (
                                             <>
-                                                Hedef {formatCurrency(targetProfit)} +{" "}
+                                                Baz {formatCurrency(calculationTotals.netProfitAfterRounding - calculationTotals.roundingNetGain)} +{" "}
                                                 <strong>{formatCurrency(calculationTotals.roundingNetGain)}</strong> net
                                                 {isProjectBilled && calculationTotals.roundingTax > 0
                                                     ? ` (-${formatCurrency(calculationTotals.roundingTax)} vergi)`
                                                     : ""}
+                                            </>
+                                        ) : consultingFeeTotal > 0 ? (
+                                            <>
+                                                Danışmanlık {formatCurrency(consultingFeeTotal)} dahil
+                                                {isProjectBilled ? " (vergi sonrası net)" : ""}
                                             </>
                                         ) : isProjectBilled ? (
                                             "Vergi sonrası net hedef kazanç"
@@ -1249,8 +1463,18 @@ export default function InvoiceCalculatorCard() {
                                         {formatCurrency(calculationTotals.totalOfferedPrice)}
                                     </span>
                                     <span className={styles.kpiSubtext}>
-                                        Ham {formatCurrency(totalRawCost)} + Marj{" "}
-                                        {formatCurrency(effectiveProfit + calculationTotals.roundingExtra)}
+                                        {consultingFeeTotal > 0 ? (
+                                            <>
+                                                Ham {formatCurrency(totalRawCost)} + Danışmanlık{" "}
+                                                {formatCurrency(consultingFeeTotal)} + Dağıtılan{" "}
+                                                {formatCurrency(distributableProfit + calculationTotals.roundingExtra)}
+                                            </>
+                                        ) : (
+                                            <>
+                                                Ham {formatCurrency(totalRawCost)} + Marj{" "}
+                                                {formatCurrency(effectiveProfit + calculationTotals.roundingExtra)}
+                                            </>
+                                        )}
                                     </span>
                                 </div>
                             </div>
@@ -1274,10 +1498,38 @@ export default function InvoiceCalculatorCard() {
                                 </span>
                             </div>
 
+                            {consultingFeeTotal > 0 && (
+                                <>
+                                    <div
+                                        className={`${styles.metricChip} ${styles.metricChipConsulting}`}
+                                        title="Mimari danışmanlık kalemleri hedef kârın içinden sayılır; üzerine ek kâr dağıtılmaz."
+                                    >
+                                        <MdArchitecture size={14} />
+                                        <span className={styles.metricLabel}>Mimari Danışmanlık:</span>
+                                        <span className={styles.metricValueConsulting}>
+                                            {formatCurrency(consultingFeeTotal)}
+                                        </span>
+                                    </div>
+                                    <div
+                                        className={styles.metricChip}
+                                        title="Mimari danışmanlık ücreti düşüldükten sonra diğer iş kalemlerine orantılı dağıtılan kâr ve vergi payı"
+                                    >
+                                        <span className={styles.metricLabel}>Kalemlere Dağıtılan:</span>
+                                        <span className={styles.metricValueDistributed}>
+                                            {formatCurrency(distributableProfit)}
+                                        </span>
+                                    </div>
+                                </>
+                            )}
+
                             {isProjectBilled && (
                                 <div
                                     className={styles.metricChip}
-                                    title={`Kâr Vergisi: ${formatCurrency(profitTax)}${nonBillableCost > 0 ? ` • Faturasız Telafi: ${formatCurrency(nonBillableTaxCompensation)}` : ""}${calculationTotals.roundingTax > 0 ? ` • Yuvarlama Vergisi: ${formatCurrency(calculationTotals.roundingTax)}` : ""}`}
+                                    title={
+                                        useGrossUp
+                                            ? `Tam Net Koruma aktif • Resmi matrah (${formatCurrency(calculationTotals.totalOfferedPrice - billableCost)}) × %25 = ${formatCurrency(totalTaxAmount)}`
+                                            : `Kâr Vergisi: ${formatCurrency(profitTax)}${nonBillableCost > 0 ? ` • Faturasız Telafi: ${formatCurrency(nonBillableTaxCompensation)}` : ""}${calculationTotals.roundingTax > 0 ? ` • Yuvarlama Vergisi: ${formatCurrency(calculationTotals.roundingTax)}` : ""}`
+                                    }
                                 >
                                     <span className={styles.metricLabel}>Toplam Vergi Payı (%25):</span>
                                     <span className={styles.metricValueTax}>
@@ -1421,6 +1673,7 @@ export default function InvoiceCalculatorCard() {
                                             type="text"
                                             value={newNumber}
                                             onChange={(e) => setNewNumber(e.target.value)}
+                                            onKeyDown={handleNewRowKeyDown}
                                             placeholder="01"
                                             className={styles.rowInput}
                                             style={{ width: "55px", textAlign: "center" }}
@@ -1428,9 +1681,11 @@ export default function InvoiceCalculatorCard() {
                                     </td>
                                     <td className={styles.tableCell}>
                                         <input
+                                            ref={newNameInputRef}
                                             type="text"
                                             value={newName}
                                             onChange={(e) => setNewName(e.target.value)}
+                                            onKeyDown={handleNewRowKeyDown}
                                             placeholder="İş veya kalem adı..."
                                             className={styles.rowInput}
                                             autoFocus
@@ -1441,6 +1696,7 @@ export default function InvoiceCalculatorCard() {
                                             type="text"
                                             value={newDescription}
                                             onChange={(e) => setNewDescription(e.target.value)}
+                                            onKeyDown={handleNewRowKeyDown}
                                             placeholder="Hizmet kapsamı veya açıklaması..."
                                             className={styles.rowInput}
                                         />
@@ -1450,47 +1706,72 @@ export default function InvoiceCalculatorCard() {
                                             type="number"
                                             value={newRawCost}
                                             onChange={(e) => setNewRawCost(e.target.value)}
+                                            onKeyDown={handleNewRowKeyDown}
                                             placeholder="0"
                                             className={styles.rowInput}
                                         />
                                     </td>
                                     <td className={styles.tableCell}>
                                         <div className={styles.cellProfitContainer}>
-                                            <span className={styles.previewProfitPrice}>
-                                                {effectiveProfit > 0 || roundUpStep > 0
-                                                    ? `~${formatCurrency(
-                                                          roundUpAmount(
-                                                              (parseFloat(newRawCost.replace(/[^\d.-]/g, "")) || 0) +
-                                                                  (effectiveProfit > 0
-                                                                      ? totalRawCost > 0
-                                                                          ? Math.round(
-                                                                                effectiveProfit *
-                                                                                    ((parseFloat(newRawCost.replace(/[^\d.-]/g, "")) || 0) /
-                                                                                        (totalRawCost + (parseFloat(newRawCost.replace(/[^\d.-]/g, "")) || 0)))
-                                                                            )
-                                                                          : effectiveProfit
-                                                                      : 0),
-                                                              roundUpStep
-                                                          )
-                                                      )}`
-                                                    : "—"}
-                                            </span>
+                                            {newIsConsultingFee ? (
+                                                <span className={styles.consultingPreviewPrice}>
+                                                    {formatCurrency(parseFloat(newRawCost.replace(/[^\d.-]/g, "")) || 0)}
+                                                    <small className={styles.consultingPreviewHint}> (Ek kâr yok)</small>
+                                                </span>
+                                            ) : (
+                                                <span className={styles.previewProfitPrice}>
+                                                    {distributableProfit > 0 || roundUpStep > 0
+                                                        ? `~${formatCurrency(
+                                                              roundUpAmount(
+                                                                  (parseFloat(newRawCost.replace(/[^\d.-]/g, "")) || 0) +
+                                                                      (distributableProfit > 0
+                                                                          ? totalRawCost > 0
+                                                                              ? Math.round(
+                                                                                    distributableProfit *
+                                                                                        ((parseFloat(newRawCost.replace(/[^\d.-]/g, "")) || 0) /
+                                                                                            (totalRawCost + (parseFloat(newRawCost.replace(/[^\d.-]/g, "")) || 0)))
+                                                                                )
+                                                                              : distributableProfit
+                                                                          : 0),
+                                                                  roundUpStep
+                                                              )
+                                                          )}`
+                                                        : "—"}
+                                                </span>
+                                            )}
                                         </div>
                                     </td>
                                     <td className={styles.tableCell}>
-                                        <CustomBillableStatusDropdown
-                                            value={newCanBeBilled}
-                                            onChange={(val) => setNewCanBeBilled(val)}
-                                            compact
-                                        />
+                                        <div className={styles.inlineTypeControls}>
+                                            <label
+                                                className={`${styles.consultingToggleLabel} ${newIsConsultingFee ? styles.consultingToggleActive : ""}`}
+                                                title="Mimari danışmanlık ücreti: Kendi tutarıyla teklife girer, hedef kârdan düşülür (ek kâr eklenmez)"
+                                            >
+                                                <input
+                                                    type="checkbox"
+                                                    checked={newIsConsultingFee}
+                                                    onChange={(e) => setNewIsConsultingFee(e.target.checked)}
+                                                    className={styles.consultingToggleInput}
+                                                />
+                                                <MdArchitecture size={13} />
+                                                <span>Danışmanlık</span>
+                                            </label>
+                                            {!newIsConsultingFee && (
+                                                <CustomBillableStatusDropdown
+                                                    value={newCanBeBilled}
+                                                    onChange={(val) => setNewCanBeBilled(val)}
+                                                    compact
+                                                />
+                                            )}
+                                        </div>
                                     </td>
                                     <td className={styles.tableCell}>
                                         <div className={styles.actionsCell}>
                                             <button
                                                 type="button"
-                                                onClick={handleSaveNewItem}
+                                                onClick={() => handleSaveNewItem(false)}
                                                 className={`${styles.actionBtn} ${styles.actionBtnSave}`}
-                                                title="Kaydet"
+                                                title="Kaydet (Enter) • Kaydet & Yeni Satır (Shift+Enter)"
                                             >
                                                 <MdCheck size={18} />
                                             </button>
@@ -1498,7 +1779,7 @@ export default function InvoiceCalculatorCard() {
                                                 type="button"
                                                 onClick={() => setIsAddingRow(false)}
                                                 className={`${styles.actionBtn} ${styles.actionBtnCancel}`}
-                                                title="İptal"
+                                                title="İptal (Esc)"
                                             >
                                                 <MdClose size={18} />
                                             </button>
@@ -1538,6 +1819,7 @@ export default function InvoiceCalculatorCard() {
                                                         type="text"
                                                         value={editNumber}
                                                         onChange={(e) => setEditNumber(e.target.value)}
+                                                        onKeyDown={(e) => handleEditRowKeyDown(e, item.id)}
                                                         className={styles.rowInput}
                                                         style={{ width: "55px", textAlign: "center" }}
                                                     />
@@ -1547,6 +1829,7 @@ export default function InvoiceCalculatorCard() {
                                                         type="text"
                                                         value={editName}
                                                         onChange={(e) => setEditName(e.target.value)}
+                                                        onKeyDown={(e) => handleEditRowKeyDown(e, item.id)}
                                                         className={styles.rowInput}
                                                     />
                                                 </td>
@@ -1557,6 +1840,7 @@ export default function InvoiceCalculatorCard() {
                                                         onChange={(e) =>
                                                             setEditDescription(e.target.value)
                                                         }
+                                                        onKeyDown={(e) => handleEditRowKeyDown(e, item.id)}
                                                         className={styles.rowInput}
                                                     />
                                                 </td>
@@ -1567,38 +1851,63 @@ export default function InvoiceCalculatorCard() {
                                                         onChange={(e) =>
                                                             setEditRawCost(e.target.value)
                                                         }
+                                                        onKeyDown={(e) => handleEditRowKeyDown(e, item.id)}
                                                         className={styles.rowInput}
                                                     />
                                                 </td>
                                                 <td className={styles.tableCell}>
                                                     <div className={styles.cellProfitContainer}>
-                                                        <span className={styles.previewProfitPrice}>
-                                                            {effectiveProfit > 0 || roundUpStep > 0
-                                                                ? `~${formatCurrency(
-                                                                      roundUpAmount(
-                                                                          (parseFloat(editRawCost.replace(/[^\d.-]/g, "")) || 0) +
-                                                                              (effectiveProfit > 0
-                                                                                  ? totalRawCost > 0
-                                                                                      ? Math.round(
-                                                                                            effectiveProfit *
-                                                                                                ((parseFloat(editRawCost.replace(/[^\d.-]/g, "")) || 0) /
-                                                                                                    totalRawCost)
-                                                                                        )
-                                                                                      : effectiveProfit
-                                                                                  : 0),
-                                                                          roundUpStep
-                                                                      )
-                                                                  )}`
-                                                                : "—"}
-                                                        </span>
+                                                        {editIsConsultingFee ? (
+                                                            <span className={styles.consultingPreviewPrice}>
+                                                                {formatCurrency(parseFloat(editRawCost.replace(/[^\d.-]/g, "")) || 0)}
+                                                                <small className={styles.consultingPreviewHint}> (Ek kâr yok)</small>
+                                                            </span>
+                                                        ) : (
+                                                            <span className={styles.previewProfitPrice}>
+                                                                {distributableProfit > 0 || roundUpStep > 0
+                                                                    ? `~${formatCurrency(
+                                                                          roundUpAmount(
+                                                                              (parseFloat(editRawCost.replace(/[^\d.-]/g, "")) || 0) +
+                                                                                  (distributableProfit > 0
+                                                                                      ? totalRawCost > 0
+                                                                                          ? Math.round(
+                                                                                                distributableProfit *
+                                                                                                    ((parseFloat(editRawCost.replace(/[^\d.-]/g, "")) || 0) /
+                                                                                                        totalRawCost)
+                                                                                            )
+                                                                                          : distributableProfit
+                                                                                      : 0),
+                                                                              roundUpStep
+                                                                          )
+                                                                      )}`
+                                                                    : "—"}
+                                                            </span>
+                                                        )}
                                                     </div>
                                                 </td>
                                                 <td className={styles.tableCell}>
-                                                    <CustomBillableStatusDropdown
-                                                        value={editCanBeBilled}
-                                                        onChange={(val) => setEditCanBeBilled(val)}
-                                                        compact
-                                                    />
+                                                    <div className={styles.inlineTypeControls}>
+                                                        <label
+                                                            className={`${styles.consultingToggleLabel} ${editIsConsultingFee ? styles.consultingToggleActive : ""}`}
+                                                            title="Mimari danışmanlık ücreti: Kendi tutarıyla teklife girer, hedef kârdan düşülür (ek kâr eklenmez)"
+                                                        >
+                                                            <input
+                                                                type="checkbox"
+                                                                checked={editIsConsultingFee}
+                                                                onChange={(e) => setEditIsConsultingFee(e.target.checked)}
+                                                                className={styles.consultingToggleInput}
+                                                            />
+                                                            <MdArchitecture size={13} />
+                                                            <span>Danışmanlık</span>
+                                                        </label>
+                                                        {!editIsConsultingFee && (
+                                                            <CustomBillableStatusDropdown
+                                                                value={editCanBeBilled}
+                                                                onChange={(val) => setEditCanBeBilled(val)}
+                                                                compact
+                                                            />
+                                                        )}
+                                                    </div>
                                                 </td>
                                                 <td className={styles.tableCell}>
                                                     <div className={styles.actionsCell}>
@@ -1606,7 +1915,7 @@ export default function InvoiceCalculatorCard() {
                                                             type="button"
                                                             onClick={() => handleSaveEdit(item.id)}
                                                             className={`${styles.actionBtn} ${styles.actionBtnSave}`}
-                                                            title="Kaydet"
+                                                            title="Kaydet (Enter)"
                                                         >
                                                             <MdCheck size={18} />
                                                         </button>
@@ -1614,7 +1923,7 @@ export default function InvoiceCalculatorCard() {
                                                             type="button"
                                                             onClick={() => setEditingItemId(null)}
                                                             className={`${styles.actionBtn} ${styles.actionBtnCancel}`}
-                                                            title="İptal"
+                                                            title="İptal (Esc)"
                                                         >
                                                             <MdClose size={18} />
                                                         </button>
@@ -1637,7 +1946,7 @@ export default function InvoiceCalculatorCard() {
                                             onDragOver={(e) => handleDragOver(e, item.id)}
                                             onDrop={(e) => handleDrop(e, item.id)}
                                             onDragEnd={handleDragEnd}
-                                            className={`${styles.tableRow} ${canReorder ? styles.draggableRow : ""} ${isDragging ? styles.draggingRow : ""} ${isDragOverAbove ? styles.dragOverAbove : ""} ${isDragOverBelow ? styles.dragOverBelow : ""}`}
+                                            className={`${styles.tableRow} ${item.isConsultingFee ? styles.consultingRow : ""} ${canReorder ? styles.draggableRow : ""} ${isDragging ? styles.draggingRow : ""} ${isDragOverAbove ? styles.dragOverAbove : ""} ${isDragOverBelow ? styles.dragOverBelow : ""}`}
                                         >
                                             <td className={`${styles.tableCell} ${styles.cellNo}`}>
                                                 <div className={styles.noCellWrapper}>
@@ -1692,24 +2001,54 @@ export default function InvoiceCalculatorCard() {
                                                 {item.description || "—"}
                                             </td>
                                             <td className={`${styles.tableCell} ${styles.cellPrice}`}>
-                                                {formatCurrency(item.rawCost)}
+                                                {item.isConsultingFee ? (
+                                                    <div className={styles.cellConsultingCost}>
+                                                        <span className={styles.consultingCostAmount}>
+                                                            {formatCurrency(item.rawCost)}
+                                                        </span>
+                                                        <span className={styles.consultingCostTag}>
+                                                            Danışmanlık ücreti
+                                                        </span>
+                                                    </div>
+                                                ) : (
+                                                    formatCurrency(item.rawCost)
+                                                )}
                                             </td>
                                             {(() => {
-                                                const { profitShare, profitPrice, roundingDelta, profitPercent } =
-                                                    getItemProfitMetrics(item.rawCost);
+                                                const detail = itemProfitMap.get(item.id);
+                                                const profitPrice = detail?.profitPrice ?? item.rawCost;
+                                                const profitShare = detail?.profitShare ?? 0;
+                                                const roundingDelta = detail?.roundingDelta ?? 0;
+                                                const profitPercent = detail?.profitPercent ?? "0";
+
+                                                if (item.isConsultingFee) {
+                                                    return (
+                                                        <td className={styles.tableCell}>
+                                                            <div className={styles.cellProfitContainer}>
+                                                                <span className={styles.cellConsultingPrice}>
+                                                                    {formatCurrency(profitPrice)}
+                                                                </span>
+                                                                <span className={styles.cellConsultingBadge}>
+                                                                    Hedef kârdan düşülür • Ek kâr yok
+                                                                </span>
+                                                            </div>
+                                                        </td>
+                                                    );
+                                                }
+
                                                 return (
                                                     <td className={styles.tableCell}>
                                                         <div className={styles.cellProfitContainer}>
-                                                            {effectiveProfit > 0 || profitShare > 0 ? (
+                                                            {distributableProfit > 0 || profitShare > 0 ? (
                                                                 <>
                                                                     <span className={styles.cellProfitPrice}>
                                                                         {formatCurrency(profitPrice)}
                                                                     </span>
                                                                     <span className={styles.cellProfitBadge}>
-                                                                        {effectiveProfit > 0
+                                                                        {distributableProfit > 0
                                                                             ? `+${formatCurrency(profitShare)} kâr${isProjectBilled ? " (Vergi dahil)" : ""} (%${profitPercent})`
                                                                             : `+${formatCurrency(profitShare)} yuvarlama (%${profitPercent})`}
-                                                                        {roundingDelta > 0 && effectiveProfit > 0
+                                                                        {roundingDelta > 0 && distributableProfit > 0
                                                                             ? ` • ↑+${formatCurrency(roundingDelta)}`
                                                                             : ""}
                                                                     </span>
@@ -1720,7 +2059,9 @@ export default function InvoiceCalculatorCard() {
                                                                         {formatCurrency(item.rawCost)}
                                                                     </span>
                                                                     <span className={styles.cellProfitBadgeMuted}>
-                                                                        Kâr eklenmedi
+                                                                        {consultingFeeTotal > 0 && targetProfit > 0
+                                                                            ? "Hedef kâr danışmanlıkla karşılandı"
+                                                                            : "Kâr eklenmedi"}
                                                                     </span>
                                                                 </>
                                                             )}
@@ -1729,7 +2070,15 @@ export default function InvoiceCalculatorCard() {
                                                 );
                                             })()}
                                             <td className={styles.tableCell}>
-                                                {item.canBeBilled ? (
+                                                {item.isConsultingFee ? (
+                                                    <span
+                                                        className={styles.statusBadgeConsulting}
+                                                        title="Mimari danışmanlık kendi hizmet bedelinizdir; taşeron maliyeti sayılmaz, doğrudan hedef kârdan düşülür."
+                                                    >
+                                                        <MdArchitecture size={13} />
+                                                        Mimari Danışmanlık
+                                                    </span>
+                                                ) : item.canBeBilled ? (
                                                     <span className={styles.statusBadgeBillable}>
                                                         <MdCheck size={12} />
                                                         Faturalı (Şirketi Var)
@@ -1790,17 +2139,29 @@ export default function InvoiceCalculatorCard() {
                 )}
             </div>
 
-            {/* ADD ROW BUTTON (MATCHING FINANCE TABLE) */}
+            {/* ADD ROW BUTTONS */}
             {selectedProjectId && !isAddingRow && (
                 <div className={styles.addRowContainer}>
                     <button
                         type="button"
-                        onClick={handleStartAddRow}
+                        onClick={() => handleStartAddRow(false)}
                         className={styles.addRowBtn}
                     >
                         <MdAdd size={18} />
                         <span>Yeni İş Kalemi Ekle</span>
                     </button>
+                    <button
+                        type="button"
+                        onClick={() => handleStartAddRow(true)}
+                        className={`${styles.addRowBtn} ${styles.addConsultingBtn}`}
+                        title="Mimari danışmanlık ücreti ekle (kendi tutarıyla teklife girer, hedef kârdan düşülür)"
+                    >
+                        <MdArchitecture size={17} />
+                        <span>Mimari Danışmanlık Ekle</span>
+                    </button>
+                    <span className={styles.shortcutHint}>
+                        Kısayollar: <kbd>Enter</kbd> kaydet · <kbd>Shift+Enter</kbd> kaydet &amp; yeni satır · <kbd>Esc</kbd> iptal · <kbd>Ctrl+S</kbd> hesabı kaydet
+                    </span>
                 </div>
             )}
 

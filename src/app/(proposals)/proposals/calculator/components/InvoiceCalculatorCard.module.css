@@ -19,41 +19,89 @@
     gap: 0.85rem;
 }
 
-/* EXPORT FEEDBACK NOTICE */
-.exportNoticeBanner {
+/* FLOATING EXPORT FEEDBACK TOAST */
+.exportToast {
+    position: fixed;
+    right: 1.5rem;
+    bottom: 1.5rem;
+    z-index: 9999;
+    width: min(390px, calc(100vw - 2rem));
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    padding: 0.85rem 1rem;
+    border-radius: 12px;
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    box-shadow: 0 20px 44px -10px rgba(0, 0, 0, 0.78);
+    animation: slideInToast 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+    box-sizing: border-box;
+}
+
+@keyframes slideInToast {
+    from {
+        opacity: 0;
+        transform: translateY(14px) scale(0.97);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+.exportToastHeader {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 0.75rem;
-    padding: 0.6rem 0.9rem;
-    border-radius: 10px;
-    font-size: 0.75rem;
-    font-weight: 500;
-    line-height: 1.4;
-    flex-shrink: 0;
-}
-
-.exportNoticeContent {
-    display: flex;
-    align-items: center;
     gap: 0.5rem;
 }
 
+.exportToastTitleRow {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+}
+
+.exportToastIcon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.1);
+    flex-shrink: 0;
+}
+
+.exportToastTitle {
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+}
+
+.exportToastMessage {
+    margin: 0;
+    font-size: 0.73rem;
+    line-height: 1.45;
+    color: #e4e4e7;
+    opacity: 0.92;
+}
+
 .exportNoticeSuccess {
-    background: rgba(16, 185, 129, 0.12);
-    border: 1px solid rgba(16, 185, 129, 0.3);
+    background: rgba(10, 26, 22, 0.94);
+    border: 1px solid rgba(16, 185, 129, 0.45);
     color: #6ee7b7;
 }
 
 .exportNoticeInfo {
-    background: rgba(59, 130, 246, 0.12);
-    border: 1px solid rgba(59, 130, 246, 0.3);
+    background: rgba(14, 22, 38, 0.94);
+    border: 1px solid rgba(59, 130, 246, 0.42);
     color: #93c5fd;
 }
 
 .exportNoticeError {
-    background: rgba(239, 68, 68, 0.12);
-    border: 1px solid rgba(239, 68, 68, 0.3);
+    background: rgba(34, 14, 16, 0.94);
+    border: 1px solid rgba(239, 68, 68, 0.45);
     color: #fca5a5;
 }
 
@@ -61,18 +109,18 @@
     display: flex;
     align-items: center;
     gap: 0.5rem;
-    flex-shrink: 0;
+    margin-top: 0.15rem;
 }
 
 .exportNoticeActionLink {
     display: inline-flex;
     align-items: center;
-    padding: 0.25rem 0.65rem;
-    border-radius: 6px;
-    background: rgba(16, 185, 129, 0.2);
-    border: 1px solid rgba(16, 185, 129, 0.45);
+    padding: 0.35rem 0.8rem;
+    border-radius: 7px;
+    background: rgba(16, 185, 129, 0.24);
+    border: 1px solid rgba(52, 211, 153, 0.55);
     color: #ecfdf5;
-    font-size: 0.72rem;
+    font-size: 0.74rem;
     font-weight: 600;
     text-decoration: none;
     white-space: nowrap;
@@ -80,8 +128,31 @@
 }
 
 .exportNoticeActionLink:hover {
-    background: rgba(16, 185, 129, 0.35);
-    border-color: #34d399;
+    background: rgba(16, 185, 129, 0.4);
+    border-color: #6ee7b7;
+    color: #ffffff;
+}
+
+.exportNoticeUndoBtn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.35rem 0.78rem;
+    border-radius: 7px;
+    background: rgba(59, 130, 246, 0.24);
+    border: 1px solid rgba(96, 165, 250, 0.55);
+    color: #eff6ff;
+    font-size: 0.74rem;
+    font-weight: 600;
+    font-family: inherit;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: all 0.15s ease;
+}
+
+.exportNoticeUndoBtn:hover {
+    background: rgba(59, 130, 246, 0.4);
+    border-color: #93c5fd;
     color: #ffffff;
 }
 
@@ -91,18 +162,18 @@
     color: inherit;
     opacity: 0.75;
     cursor: pointer;
-    padding: 2px;
+    padding: 3px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    border-radius: 4px;
+    border-radius: 5px;
     flex-shrink: 0;
     transition: opacity 0.15s ease, background-color 0.15s ease;
 }
 
 .exportNoticeClose:hover {
     opacity: 1;
-    background: rgba(255, 255, 255, 0.1);
+    background: rgba(255, 255, 255, 0.12);
 }
 
 /* HEADER */
@@ -358,6 +429,24 @@
     background: rgba(245, 158, 11, 0.18);
     border-color: rgba(245, 158, 11, 0.48);
     color: #fde68a;
+}
+
+.metricChipConsulting {
+    background: rgba(99, 102, 241, 0.12);
+    border-color: rgba(129, 140, 248, 0.3);
+    color: #a5b4fc;
+}
+
+.metricValueConsulting {
+    color: #c7d2fe;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+
+.metricValueDistributed {
+    color: #38bdf8;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
 }
 
 /* SCROLLABLE TABLE WRAPPER */
@@ -671,6 +760,8 @@
     display: flex;
     align-items: center;
     justify-content: flex-start;
+    gap: 0.65rem;
+    flex-wrap: wrap;
     padding-top: 0.25rem;
 }
 
@@ -693,6 +784,152 @@
     background: rgba(41, 114, 245, 0.16);
     border-color: var(--accent, #3b82f6);
     color: #ffffff;
+}
+
+.addConsultingBtn {
+    background: rgba(99, 102, 241, 0.09);
+    border-color: rgba(129, 140, 248, 0.38);
+    color: #a5b4fc;
+}
+
+.addConsultingBtn:hover {
+    background: rgba(99, 102, 241, 0.18);
+    border-color: #818cf8;
+    color: #ffffff;
+}
+
+.shortcutHint {
+    margin-left: auto;
+    font-size: 0.68rem;
+    color: #71717a;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    flex-wrap: wrap;
+}
+
+.shortcutHint kbd {
+    padding: 0.08rem 0.35rem;
+    border-radius: 4px;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    color: #d4d4d8;
+    font-family: inherit;
+    font-size: 0.64rem;
+    font-weight: 600;
+}
+
+/* CONSULTING FEE ROW & BADGES */
+.consultingRow {
+    background: rgba(99, 102, 241, 0.045);
+    box-shadow: inset 3px 0 0 0 rgba(129, 140, 248, 0.65);
+}
+
+.consultingRow:hover {
+    background: rgba(99, 102, 241, 0.08);
+}
+
+.cellConsultingCost {
+    display: flex;
+    flex-direction: column;
+    gap: 0.1rem;
+}
+
+.consultingCostAmount {
+    font-weight: 700;
+    color: #a5b4fc;
+}
+
+.consultingCostTag {
+    font-size: 0.62rem;
+    font-weight: 600;
+    color: #818cf8;
+    opacity: 0.9;
+}
+
+.cellConsultingPrice {
+    font-weight: 700;
+    color: #c7d2fe;
+    font-size: 0.8rem;
+    white-space: nowrap;
+}
+
+.cellConsultingBadge {
+    font-size: 0.64rem;
+    font-weight: 600;
+    color: #a5b4fc;
+    background: rgba(99, 102, 241, 0.14);
+    padding: 0.08rem 0.38rem;
+    border-radius: 4px;
+    width: fit-content;
+    white-space: nowrap;
+}
+
+.statusBadgeConsulting {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.25rem 0.65rem;
+    border-radius: 20px;
+    background: rgba(99, 102, 241, 0.15);
+    border: 1px solid rgba(129, 140, 248, 0.35);
+    color: #c7d2fe;
+    font-size: 0.68rem;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.inlineTypeControls {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+}
+
+.consultingToggleLabel {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.25rem 0.55rem;
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    color: #a1a1aa;
+    font-size: 0.7rem;
+    font-weight: 600;
+    cursor: pointer;
+    user-select: none;
+    width: fit-content;
+    transition: all 0.15s ease;
+}
+
+.consultingToggleLabel:hover {
+    background: rgba(99, 102, 241, 0.12);
+    border-color: rgba(129, 140, 248, 0.35);
+    color: #c7d2fe;
+}
+
+.consultingToggleActive {
+    background: rgba(99, 102, 241, 0.2);
+    border-color: rgba(129, 140, 248, 0.55);
+    color: #e0e7ff;
+}
+
+.consultingToggleInput {
+    margin: 0;
+    cursor: pointer;
+    accent-color: #818cf8;
+}
+
+.consultingPreviewPrice {
+    color: #c7d2fe;
+    font-weight: 600;
+    font-size: 0.75rem;
+}
+
+.consultingPreviewHint {
+    color: #818cf8;
+    font-size: 0.66rem;
+    font-weight: 500;
 }
 
 /* EMPTY & LOADING STATES */

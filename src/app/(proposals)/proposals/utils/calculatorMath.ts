@@ -28,18 +28,28 @@ export interface ItemProfitDetail {
     profitPercent: string;
     netProfitShare: number;
     taxShare: number;
+    isConsultingFee: boolean;
 }
 
 export interface CalculationTotals {
+    /** Third-party work item raw costs (excludes studio consulting fee items) */
     totalRawCost: number;
+    billableCost: number;
     nonBillableCost: number;
+    /** Sum of architectural consulting fee items (already part of studio profit, not a cost) */
+    consultingFeeTotal: number;
     profitTax: number;
     nonBillableTaxCompensation: number;
     totalTaxCompensation: number;
+    /** Total margin above third-party raw costs (= consultingFeeTotal + distributableProfit) */
     effectiveProfit: number;
+    /** Portion of profit & tax margin actually distributed across non-consulting work items */
+    distributableProfit: number;
     roundingExtra: number;
     roundingTax: number;
     roundingNetGain: number;
+    /** Total estimated 25% tax liability on billed projects (0 when unbilled) */
+    totalTaxAmount: number;
     netProfitAfterRounding: number;
     totalOfferedPrice: number;
 }
@@ -50,41 +60,156 @@ const computeBaseFinancials = (
     isProjectBilled: boolean,
     useGrossUp: boolean = false
 ) => {
-    const totalRawCost = workItems.reduce((acc, item) => acc + (Number(item.rawCost) || 0), 0);
-    const nonBillableCost = workItems
+    const regularItems = workItems.filter((item) => !item.isConsultingFee);
+    const consultingItems = workItems.filter((item) => Boolean(item.isConsultingFee));
+
+    const billableCost = regularItems
+        .filter((item) => item.canBeBilled)
+        .reduce((acc, item) => acc + (Number(item.rawCost) || 0), 0);
+    const nonBillableCost = regularItems
         .filter((item) => !item.canBeBilled)
         .reduce((acc, item) => acc + (Number(item.rawCost) || 0), 0);
+    const totalRawCost = billableCost + nonBillableCost;
+    const consultingFeeTotal = consultingItems.reduce(
+        (acc, item) => acc + (Number(item.rawCost) || 0),
+        0
+    );
 
     const incomeTaxRate = isProjectBilled ? 0.25 : 0;
     const profitTax = isProjectBilled ? Math.round(targetProfit * incomeTaxRate) : 0;
-    const nonBillableTaxCompensation = isProjectBilled ? Math.round(nonBillableCost * incomeTaxRate) : 0;
+    const nonBillableTaxCompensation = isProjectBilled
+        ? Math.round(nonBillableCost * incomeTaxRate)
+        : 0;
     const totalTaxCompensation = profitTax + nonBillableTaxCompensation;
 
-    let effectiveProfit = targetProfit;
+    // Total gross margin above third-party raw costs needed to hit `targetProfit` (and cover taxes)
+    // Proof for Gross-Up (useGrossUp = true):
+    //   TotalOffered = B + NB + D + C
+    //   Official taxable income = TotalOffered - B = NB + D + C  (consulting fee C has no supplier invoice)
+    //   Net cash = TotalOffered - (B + NB) - 0.25 * (NB + D + C) = 0.75 * (D + C) - 0.25 * NB
+    //   Setting Net cash = targetProfit => (D + C) = (targetProfit + 0.25 * NB) / 0.75
+    //   => D = max(0, round((targetProfit + 0.25 * NB) / 0.75) - C)
+    let requiredTotalMargin = targetProfit;
     if (isProjectBilled) {
         if (targetProfit <= 0 && nonBillableCost <= 0) {
-            effectiveProfit = 0;
+            requiredTotalMargin = 0;
         } else if (useGrossUp) {
-            effectiveProfit = Math.round((targetProfit + nonBillableTaxCompensation) / 0.75);
+            requiredTotalMargin = Math.round((targetProfit + nonBillableTaxCompensation) / 0.75);
         } else {
-            effectiveProfit = targetProfit + totalTaxCompensation;
+            requiredTotalMargin = targetProfit + totalTaxCompensation;
         }
-    } else {
-        effectiveProfit = targetProfit;
+    }
+
+    // Consulting fee is already counted toward the total profit margin; only the remainder is distributed
+    // across regular work items (never negative, and 0 if there are no regular items to distribute onto).
+    const distributableProfit =
+        regularItems.length > 0 ? Math.max(0, requiredTotalMargin - consultingFeeTotal) : 0;
+
+    // Actual total margin above third-party raw costs before rounding
+    const effectiveProfit = consultingFeeTotal + distributableProfit;
+
+    // Base net profit before rounding
+    let baseNetProfit = targetProfit;
+    if (regularItems.length === 0 || consultingFeeTotal > requiredTotalMargin) {
+        // Consulting fee alone exceeds target (or no regular items exist to distribute remainder)
+        baseNetProfit = isProjectBilled
+            ? consultingFeeTotal - Math.round((consultingFeeTotal + nonBillableCost) * 0.25)
+            : consultingFeeTotal;
     }
 
     return {
+        regularItems,
         totalRawCost,
+        billableCost,
         nonBillableCost,
+        consultingFeeTotal,
         profitTax,
         nonBillableTaxCompensation,
         totalTaxCompensation,
         effectiveProfit,
+        distributableProfit,
+        baseNetProfit,
     };
 };
 
 /**
- * Calculates financial totals and tax compensations for a given set of work items, profit, and optional round-up step
+ * Calculates profit-added (and optionally rounded-up) prices for project work items with explicit parameters.
+ * Consulting fee items (`isConsultingFee: true`) are kept at their exact entered fee with 0 added markup,
+ * and their total is deducted from the profit distributed across regular work items.
+ */
+export function calculateProfitPricesExplicit(
+    workItems: InvoiceWorkItem[],
+    targetProfit: number,
+    isProjectBilled: boolean,
+    useGrossUp: boolean = false,
+    roundUpStep: number = 0
+): Map<string, ItemProfitDetail> {
+    const base = computeBaseFinancials(workItems, targetProfit, isProjectBilled, useGrossUp);
+    const resultMap = new Map<string, ItemProfitDetail>();
+    const regularCount = base.regularItems.length;
+
+    workItems.forEach((item, index) => {
+        const key = item.id || String(index);
+        const itemAmount = Number(item.rawCost) || 0;
+
+        if (item.isConsultingFee) {
+            const netShare = isProjectBilled
+                ? itemAmount - Math.round(itemAmount * 0.25)
+                : itemAmount;
+            resultMap.set(key, {
+                rawCost: 0,
+                profitShare: itemAmount,
+                profitPrice: itemAmount,
+                roundingDelta: 0,
+                profitPercent: "0",
+                netProfitShare: netShare,
+                taxShare: itemAmount - netShare,
+                isConsultingFee: true,
+            });
+            return;
+        }
+
+        let baseShare = 0;
+        if (base.distributableProfit > 0) {
+            if (base.totalRawCost > 0) {
+                baseShare = Math.round(base.distributableProfit * (itemAmount / base.totalRawCost));
+            } else if (regularCount > 0) {
+                baseShare = Math.round(base.distributableProfit / regularCount);
+            }
+        }
+
+        const baseProfitPrice = itemAmount + baseShare;
+        const profitPrice =
+            roundUpStep > 0 ? roundUpAmount(baseProfitPrice, roundUpStep) : baseProfitPrice;
+        const roundingDelta = profitPrice - baseProfitPrice;
+        const profitShare = profitPrice - itemAmount;
+        const profitPercent =
+            itemAmount > 0 ? ((profitShare / itemAmount) * 100).toFixed(0) : "0";
+
+        const netShare =
+            isProjectBilled && base.effectiveProfit > 0
+                ? Math.round(baseShare * (base.baseNetProfit / (base.effectiveProfit || 1))) +
+                  roundingDelta
+                : profitShare;
+        const taxShare = profitShare - netShare;
+
+        resultMap.set(key, {
+            rawCost: itemAmount,
+            profitShare,
+            profitPrice,
+            roundingDelta,
+            profitPercent,
+            netProfitShare: netShare,
+            taxShare,
+            isConsultingFee: false,
+        });
+    });
+
+    return resultMap;
+}
+
+/**
+ * Calculates financial totals, tax compensations, consulting fee deduction, and round-up net profit
  */
 export function calculateCalculationTotals(
     workItems: InvoiceWorkItem[],
@@ -96,97 +221,67 @@ export function calculateCalculationTotals(
     const base = computeBaseFinancials(workItems, targetProfit, isProjectBilled, useGrossUp);
     const baseTotalOffered = base.totalRawCost + base.effectiveProfit;
 
-    if (!roundUpStep || roundUpStep <= 0 || workItems.length === 0) {
-        return {
-            ...base,
-            roundingExtra: 0,
-            roundingTax: 0,
-            roundingNetGain: 0,
-            netProfitAfterRounding: targetProfit,
-            totalOfferedPrice: baseTotalOffered,
-        };
+    let totalOfferedPrice = baseTotalOffered;
+    let roundingExtra = 0;
+
+    if (roundUpStep > 0 && base.regularItems.length > 0) {
+        let regularRoundedSum = 0;
+        base.regularItems.forEach((item) => {
+            const itemCost = Number(item.rawCost) || 0;
+            let baseShare = 0;
+            if (base.distributableProfit > 0) {
+                if (base.totalRawCost > 0) {
+                    baseShare = Math.round(
+                        base.distributableProfit * (itemCost / base.totalRawCost)
+                    );
+                } else {
+                    baseShare = Math.round(base.distributableProfit / base.regularItems.length);
+                }
+            }
+            regularRoundedSum += roundUpAmount(itemCost + baseShare, roundUpStep);
+        });
+        totalOfferedPrice = regularRoundedSum + base.consultingFeeTotal;
+        roundingExtra = totalOfferedPrice - baseTotalOffered;
     }
 
-    let roundedSum = 0;
-    workItems.forEach((item) => {
-        const itemCost = Number(item.rawCost) || 0;
-        let baseShare = 0;
-        if (base.effectiveProfit > 0) {
-            if (base.totalRawCost > 0) {
-                baseShare = Math.round(base.effectiveProfit * (itemCost / base.totalRawCost));
-            } else {
-                baseShare = Math.round(base.effectiveProfit / workItems.length);
-            }
-        }
-        roundedSum += roundUpAmount(itemCost + baseShare, roundUpStep);
-    });
-
-    const roundingExtra = roundedSum - baseTotalOffered;
     const roundingTax = isProjectBilled ? Math.round(roundingExtra * 0.25) : 0;
     const roundingNetGain = roundingExtra - roundingTax;
-    const netProfitAfterRounding = targetProfit + roundingNetGain;
+
+    // Exact tax calculation for billed projects:
+    // - Under Gross-Up (or when consulting fee alone exceeds required margin), exact 25% of official taxable profit (TotalOffered - billableCost)
+    // - Under standard mode, 25% of targetProfit + 25% of nonBillableCost + 25% of roundingExtra
+    let totalTaxAmount = 0;
+    if (isProjectBilled) {
+        if (useGrossUp || (base.distributableProfit === 0 && base.consultingFeeTotal > 0)) {
+            totalTaxAmount = Math.max(0, Math.round((totalOfferedPrice - base.billableCost) * 0.25));
+        } else {
+            totalTaxAmount = base.totalTaxCompensation + roundingTax;
+        }
+    }
+
+    // Net profit after rounding (under Gross-Up, verify exact net cash = totalOfferedPrice - totalRawCost - totalTaxAmount)
+    const netProfitAfterRounding =
+        isProjectBilled && useGrossUp
+            ? totalOfferedPrice - base.totalRawCost - totalTaxAmount
+            : base.baseNetProfit + roundingNetGain;
 
     return {
-        ...base,
+        totalRawCost: base.totalRawCost,
+        billableCost: base.billableCost,
+        nonBillableCost: base.nonBillableCost,
+        consultingFeeTotal: base.consultingFeeTotal,
+        profitTax: base.profitTax,
+        nonBillableTaxCompensation: base.nonBillableTaxCompensation,
+        totalTaxCompensation: base.totalTaxCompensation,
+        effectiveProfit: base.effectiveProfit,
+        distributableProfit: base.distributableProfit,
         roundingExtra,
         roundingTax,
         roundingNetGain,
+        totalTaxAmount,
         netProfitAfterRounding,
-        totalOfferedPrice: roundedSum,
+        totalOfferedPrice,
     };
-}
-
-/**
- * Calculates profit-added (and optionally rounded-up) prices for project work items with explicit parameters
- */
-export function calculateProfitPricesExplicit(
-    workItems: InvoiceWorkItem[],
-    targetProfit: number,
-    isProjectBilled: boolean,
-    useGrossUp: boolean = false,
-    roundUpStep: number = 0
-): Map<string, ItemProfitDetail> {
-    const base = computeBaseFinancials(workItems, targetProfit, isProjectBilled, useGrossUp);
-    const resultMap = new Map<string, ItemProfitDetail>();
-
-    workItems.forEach((item, index) => {
-        const itemCost = Number(item.rawCost) || 0;
-        let baseShare = 0;
-
-        if (base.effectiveProfit > 0) {
-            if (base.totalRawCost > 0) {
-                baseShare = Math.round(base.effectiveProfit * (itemCost / base.totalRawCost));
-            } else if (workItems.length > 0) {
-                baseShare = Math.round(base.effectiveProfit / workItems.length);
-            }
-        }
-
-        const baseProfitPrice = itemCost + baseShare;
-        const profitPrice =
-            roundUpStep > 0 ? roundUpAmount(baseProfitPrice, roundUpStep) : baseProfitPrice;
-        const roundingDelta = profitPrice - baseProfitPrice;
-        const profitShare = profitPrice - itemCost;
-        const profitPercent = itemCost > 0 ? ((profitShare / itemCost) * 100).toFixed(0) : "0";
-
-        const netShare =
-            isProjectBilled && base.effectiveProfit > 0
-                ? Math.round(baseShare * (targetProfit / (base.effectiveProfit || 1))) + roundingDelta
-                : profitShare;
-        const taxShare = profitShare - netShare;
-
-        const key = item.id || String(index);
-        resultMap.set(key, {
-            rawCost: itemCost,
-            profitShare,
-            profitPrice,
-            roundingDelta,
-            profitPercent,
-            netProfitShare: netShare,
-            taxShare,
-        });
-    });
-
-    return resultMap;
 }
 
 /**
@@ -200,5 +295,11 @@ export function calculateProfitAddedPrices(
 ): Map<string, ItemProfitDetail> {
     const targetProfit = Number(project?.targetProfit) || 0;
     const isProjectBilled = Boolean(project?.isBilled);
-    return calculateProfitPricesExplicit(workItems, targetProfit, isProjectBilled, useGrossUp, roundUpStep);
+    return calculateProfitPricesExplicit(
+        workItems,
+        targetProfit,
+        isProjectBilled,
+        useGrossUp,
+        roundUpStep
+    );
 }

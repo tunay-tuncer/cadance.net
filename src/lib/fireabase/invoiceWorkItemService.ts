@@ -19,6 +19,7 @@ export interface InvoiceWorkItem {
     description: string;
     rawCost: number;
     canBeBilled: boolean; // workers with or without company
+    isConsultingFee?: boolean; // own studio consulting fee deducted from distributed profit
     createdAt?: any;
 }
 
@@ -28,6 +29,7 @@ export type NewWorkItemInput = {
     description: string;
     rawCost: number;
     canBeBilled: boolean;
+    isConsultingFee?: boolean;
 };
 
 const WORK_ITEMS_SUBCOLLECTION = "invoiceWorkItems";
@@ -66,6 +68,7 @@ export const subscribeToProjectWorkItems = (
                     description: data.description || "",
                     rawCost: Number(data.rawCost) || 0,
                     canBeBilled: Boolean(data.canBeBilled),
+                    isConsultingFee: Boolean(data.isConsultingFee),
                     createdAt: data.createdAt,
                 };
             });
@@ -100,6 +103,7 @@ export const addInvoiceWorkItem = async (
         description: item.description.trim() || "",
         rawCost: Number(item.rawCost) || 0,
         canBeBilled: Boolean(item.canBeBilled),
+        isConsultingFee: Boolean(item.isConsultingFee),
         createdAt: serverTimestamp(),
     });
 };
@@ -128,6 +132,7 @@ export const updateInvoiceWorkItem = async (
     if (updates.description !== undefined) payload.description = updates.description;
     if (updates.rawCost !== undefined) payload.rawCost = Number(updates.rawCost);
     if (updates.canBeBilled !== undefined) payload.canBeBilled = Boolean(updates.canBeBilled);
+    if (updates.isConsultingFee !== undefined) payload.isConsultingFee = Boolean(updates.isConsultingFee);
 
     await updateDoc(itemDocRef, payload);
 };

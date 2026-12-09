@@ -3,6 +3,7 @@ import { InvoiceWorkItem } from "@/lib/fireabase/invoiceWorkItemService";
 import {
     clearCachedDriveAccessToken,
     getGoogleDriveAccessToken,
+    hasCachedGoogleDriveAccessToken,
 } from "@/lib/google/driveAuth";
 import {
     calculateCalculationTotals,
@@ -10,6 +11,8 @@ import {
 } from "./calculatorMath";
 
 export interface CalculatorExportInput {
+    projectId?: string;
+    calculationId?: string | null;
     projectName: string;
     calculationName: string;
     workItems: InvoiceWorkItem[];
@@ -86,16 +89,17 @@ const buildExportRowsData = (input: CalculatorExportInput) => {
         roundUpStep
     );
 
-    const billableCost = workItems
-        .filter((item) => item.canBeBilled)
-        .reduce((acc, item) => acc + (Number(item.rawCost) || 0), 0);
+    const billableCost = totals.billableCost;
 
     const rows = workItems.map((item, index) => {
         const detail = profitMap.get(item.id || String(index));
-        const rawCost = Number(item.rawCost) || 0;
-        const profitShare = detail?.profitShare ?? 0;
-        const profitPrice = detail?.profitPrice ?? rawCost;
-        const profitPercentNum = detail ? Number(detail.profitPercent) || 0 : 0;
+        const isConsultingFee = Boolean(item.isConsultingFee);
+        // For consulting fees, third-party raw cost is 0 (the fee itself is studio margin),
+        // so Excel/Sheets SUM(Ham Maliyet) + SUM(Kâr & Vergi Payı) === SUM(Kârlı Fiyat)
+        const rawCost = isConsultingFee ? 0 : Number(item.rawCost) || 0;
+        const profitShare = detail?.profitShare ?? (isConsultingFee ? Number(item.rawCost) || 0 : 0);
+        const profitPrice = detail?.profitPrice ?? (Number(item.rawCost) || 0);
+        const profitPercentNum = isConsultingFee ? 0 : detail ? Number(detail.profitPercent) || 0 : 0;
 
         return {
             number: item.number || String(index + 1).padStart(2, "0"),
@@ -105,11 +109,14 @@ const buildExportRowsData = (input: CalculatorExportInput) => {
             profitShare,
             profitPrice,
             profitPercentNum,
-            billableLabel: item.canBeBilled
-                ? "Faturalı (Şirketi Var)"
-                : isProjectBilled
-                    ? "Faturasız (Şirketi Yok • +%25 Vergi)"
-                    : "Faturasız (Şirketi Yok)",
+            isConsultingFee,
+            billableLabel: isConsultingFee
+                ? "Mimari Danışmanlık (Kârdan Düşülür)"
+                : item.canBeBilled
+                    ? "Faturalı (Şirketi Var)"
+                    : isProjectBilled
+                        ? "Faturasız (Şirketi Yok • +%25 Vergi)"
+                        : "Faturasız (Şirketi Yok)",
         };
     });
 
@@ -118,14 +125,25 @@ const buildExportRowsData = (input: CalculatorExportInput) => {
         value: number;
         highlight?: boolean;
     }> = [
-        { label: "Toplam Ham Maliyet", value: totals.totalRawCost },
+        { label: "Toplam Ham Maliyet (İş Kalemleri)", value: totals.totalRawCost },
         { label: "Faturalı Maliyet", value: billableCost },
         { label: "Faturasız Maliyet", value: totals.nonBillableCost },
         { label: "Hedef Net Kâr", value: targetProfit },
     ];
 
+    if (totals.consultingFeeTotal > 0) {
+        summaryItems.push({
+            label: "Mimari Danışmanlık Ücreti (Kâr Dahil)",
+            value: totals.consultingFeeTotal,
+        });
+        summaryItems.push({
+            label: "İş Kalemlerine Dağıtılan Kâr & Vergi",
+            value: totals.distributableProfit,
+        });
+    }
+
     if (isProjectBilled) {
-        summaryItems.push({ label: "Kâr Vergisi (%25)", value: totals.profitTax });
+        summaryItems.push({ label: "Toplam Vergi Payı (%25)", value: totals.totalTaxAmount });
         if (totals.nonBillableCost > 0) {
             summaryItems.push({
                 label: "Faturasız Vergi Telafisi (%25)",
@@ -133,7 +151,7 @@ const buildExportRowsData = (input: CalculatorExportInput) => {
             });
         }
         summaryItems.push({
-            label: "Dağıtılan Toplam Marj (Kâr + Vergi)",
+            label: "Toplam Marj (Danışmanlık + Dağıtılan)",
             value: totals.effectiveProfit,
         });
     }
@@ -151,6 +169,11 @@ const buildExportRowsData = (input: CalculatorExportInput) => {
         }
         summaryItems.push({
             label: "Yuvarlama Sonrası Net Kâr",
+            value: totals.netProfitAfterRounding,
+        });
+    } else if (totals.consultingFeeTotal > 0) {
+        summaryItems.push({
+            label: "Tahmini Net Kâr",
             value: totals.netProfitAfterRounding,
         });
     }
@@ -175,7 +198,7 @@ const buildExportRowsData = (input: CalculatorExportInput) => {
 const buildWorkbookSheets = (
     input: CalculatorExportInput,
     mode: SpreadsheetExportMode = "full"
-): { sheets: Sheet<Blob>[]; baseName: string } => {
+): { sheets: Sheet<Blob>[]; baseName: string; stableSheetName: string } => {
     const { display: dateDisplay, iso: dateIso } = getExportDateStrings();
     const { rows, summaryItems } = buildExportRowsData(input);
 
@@ -351,7 +374,11 @@ const buildWorkbookSheets = (
                 type: String,
                 ...cellBase,
                 align: "center",
-                textColor: row.billableLabel.startsWith("Faturalı") ? "#15803D" : "#B45309",
+                textColor: row.isConsultingFee
+                    ? "#4338CA"
+                    : row.billableLabel.startsWith("Faturalı")
+                        ? "#15803D"
+                        : "#B45309",
             },
         ];
 
@@ -664,12 +691,17 @@ const buildWorkbookSheets = (
     };
 
     const suffix = mode === "clientOnly" ? "Müşteri Teklifi" : calcTitle;
+    const stableSheetName = sanitizeFileName(
+        mode === "clientOnly"
+            ? `${input.projectName || "Proje"} - ${calcTitle} (Müşteri Teklifi)`
+            : `${input.projectName || "Proje"} - ${calcTitle}`
+    );
     const baseName = sanitizeFileName(
         `${input.projectName || "Proje"} - ${suffix} (${dateIso})`
     );
 
     const sheets = mode === "clientOnly" ? [clientSheet] : [internalSheet, clientSheet];
-    return { sheets, baseName };
+    return { sheets, baseName, stableSheetName };
 };
 
 /**
@@ -683,19 +715,114 @@ export async function exportCalculatorToExcel(
     await writeXlsxFile(sheets).toFile(`${baseName}.xlsx`);
 }
 
+const buildDriveAppProperties = (
+    input: CalculatorExportInput,
+    mode: SpreadsheetExportMode
+): Record<string, string> => {
+    const props: Record<string, string> = {
+        cadanceExportMode: mode,
+    };
+    if (input.projectId) props.cadanceProjectId = input.projectId;
+    if (input.calculationId) props.cadanceCalculationId = input.calculationId;
+    return props;
+};
+
+const escapeDriveQueryValue = (val: string): string => {
+    return val.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
+};
+
+/**
+ * Searches Google Drive (scoped to files created by this app via `drive.file`)
+ * for an existing non-trashed Google Sheet belonging to this calculation/mode
+ * so we update it in-place instead of creating duplicates.
+ */
+const findExistingGoogleSheetId = async (
+    accessToken: string,
+    input: CalculatorExportInput,
+    mode: SpreadsheetExportMode,
+    stableSheetName: string
+): Promise<string | undefined> => {
+    const baseFilters = [
+        `mimeType = '${GOOGLE_SHEETS_MIME}'`,
+        "trashed = false",
+    ];
+
+    // 1. Most reliable match: exact calculationId + exportMode via appProperties
+    if (input.calculationId) {
+        const q = [
+            ...baseFilters,
+            `appProperties has { key='cadanceCalculationId' and value='${escapeDriveQueryValue(input.calculationId)}' }`,
+            `appProperties has { key='cadanceExportMode' and value='${escapeDriveQueryValue(mode)}' }`,
+        ].join(" and ");
+
+        const res = await fetch(
+            `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(q)}&orderBy=modifiedTime%20desc&pageSize=1&fields=files(id,name)`,
+            {
+                headers: { Authorization: `Bearer ${accessToken}` },
+            }
+        );
+
+        if (res.ok) {
+            const json = (await res.json()) as { files?: Array<{ id?: string }> };
+            if (json.files?.[0]?.id) {
+                return json.files[0].id;
+            }
+        }
+    }
+
+    // 2. Fallback match: exact stable file name (or legacy dated name starting with the same prefix)
+    const escapedName = escapeDriveQueryValue(stableSheetName);
+    const nameQ = [
+        ...baseFilters,
+        `(name = '${escapedName}' or name contains '${escapedName} (')`,
+    ].join(" and ");
+
+    const res = await fetch(
+        `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(nameQ)}&orderBy=modifiedTime%20desc&pageSize=5&fields=files(id,name,appProperties)`,
+        {
+            headers: { Authorization: `Bearer ${accessToken}` },
+        }
+    );
+
+    if (res.ok) {
+        const json = (await res.json()) as {
+            files?: Array<{
+                id?: string;
+                name?: string;
+                appProperties?: Record<string, string>;
+            }>;
+        };
+        const match = (json.files || []).find((file) => {
+            if (!file.id) return false;
+            const fileMode = file.appProperties?.cadanceExportMode;
+            if (fileMode && fileMode !== mode) return false;
+            return true;
+        });
+        if (match?.id) {
+            return match.id;
+        }
+    }
+
+    return undefined;
+};
+
 const uploadXlsxAsGoogleSheet = async (
     accessToken: string,
     title: string,
     xlsxBlob: Blob,
+    appProperties: Record<string, string>,
     existingFileId?: string
 ): Promise<Response> => {
     const boundary = `cadance_xlsx_${Date.now()}_${Math.random().toString(36).slice(2)}`;
     const isUpdate = Boolean(existingFileId);
 
-    // On PATCH (update), omit mimeType so Drive keeps the existing Google Sheet type and replaces contents in-place
-    const metadata = isUpdate
-        ? { name: title }
-        : { name: title, mimeType: GOOGLE_SHEETS_MIME };
+    // Include mimeType: GOOGLE_SHEETS_MIME on both POST and PATCH so Drive converts the .xlsx
+    // stream into the native Google Sheet format in-place while preserving file ID & sharing permissions.
+    const metadata = {
+        name: title,
+        mimeType: GOOGLE_SHEETS_MIME,
+        appProperties,
+    };
 
     const body = new Blob(
         [
@@ -724,6 +851,56 @@ const uploadXlsxAsGoogleSheet = async (
     });
 };
 
+const openGoogleSheetsLoadingTab = (): Window | null => {
+    if (typeof window === "undefined") return null;
+    try {
+        const tab = window.open("", "_blank");
+        if (!tab) return null;
+        tab.document.open();
+        tab.document.write(`<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8" />
+<title>Google Sheets Hazırlanıyor...</title>
+<style>
+  body {
+    margin: 0;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    background: #0d0d10;
+    color: #f4f4f5;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+  .spinner {
+    width: 34px;
+    height: 34px;
+    border: 3px solid rgba(255,255,255,0.12);
+    border-top-color: #10b981;
+    border-radius: 50%;
+    animation: spin 0.85s linear infinite;
+  }
+  .title { font-size: 15px; font-weight: 600; }
+  .sub { font-size: 12px; color: #a1a1aa; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+  <div class="spinner"></div>
+  <div class="title">Google Sheets dosyası hazırlanıyor...</div>
+  <div class="sub">Yükleme tamamlandığında tablonuz otomatik olarak açılacaktır.</div>
+</body>
+</html>`);
+        tab.document.close();
+        return tab;
+    } catch {
+        return null;
+    }
+};
+
 /**
  * Creates or updates a native Google Sheet in the user's Google Drive by uploading the
  * formatted .xlsx workbook (preserving sheets, styles, currency formats, and formulas).
@@ -740,89 +917,160 @@ export async function exportCalculatorToGoogleSheets(
         forceCreateNew = false,
     } = options;
 
-    const { default: writeXlsxFile } = await import("write-excel-file/browser");
-    const { sheets, baseName } = buildWorkbookSheets(input, mode);
+    // Pre-open a styled loading tab synchronously inside the click gesture when a cached
+    // Drive token exists, so browsers never block the automatic redirect after the async upload.
+    let pendingTab: Window | null = hasCachedGoogleDriveAccessToken()
+        ? openGoogleSheetsLoadingTab()
+        : null;
 
-    // 1. Acquire Google Drive access token (uses cached token if still valid)
-    let accessToken = await getGoogleDriveAccessToken(false);
+    const closePendingTab = () => {
+        if (pendingTab && !pendingTab.closed) {
+            try {
+                pendingTab.close();
+            } catch {
+                // Ignore close failures
+            }
+        }
+        pendingTab = null;
+    };
 
-    // 2. Build formatted .xlsx blob in memory
-    const xlsxBlob = await writeXlsxFile(sheets).toBlob();
+    try {
+        const { default: writeXlsxFile } = await import("write-excel-file/browser");
+        const { sheets, stableSheetName } = buildWorkbookSheets(input, mode);
+        const appProperties = buildDriveAppProperties(input, mode);
 
-    // 3. Upload (PATCH existing file if linked, otherwise POST new Google Sheet)
-    let targetFileId = !forceCreateNew && existingFileId ? existingFileId : undefined;
-    let wasUpdated = Boolean(targetFileId);
+        // 1. Acquire Google Drive access token (uses cached token if still valid)
+        let accessToken = await getGoogleDriveAccessToken(false);
 
-    let response = await uploadXlsxAsGoogleSheet(
-        accessToken,
-        baseName,
-        xlsxBlob,
-        targetFileId
-    );
+        // 2. Build formatted .xlsx blob in memory
+        const xlsxBlob = await writeXlsxFile(sheets).toBlob();
 
-    // Retry once with a fresh OAuth token if cached token expired (401)
-    if (response.status === 401) {
-        clearCachedDriveAccessToken();
-        accessToken = await getGoogleDriveAccessToken(true);
-        response = await uploadXlsxAsGoogleSheet(
+        // 3. Resolve existing Google Sheet ID (Firestore link first, then Drive lookup)
+        let targetFileId = !forceCreateNew && existingFileId ? existingFileId : undefined;
+        if (!forceCreateNew && !targetFileId) {
+            try {
+                targetFileId = await findExistingGoogleSheetId(
+                    accessToken,
+                    input,
+                    mode,
+                    stableSheetName
+                );
+            } catch {
+                // Non-fatal; fall back to creating a new file if lookup fails
+            }
+        }
+        let wasUpdated = Boolean(targetFileId);
+
+        let response = await uploadXlsxAsGoogleSheet(
             accessToken,
-            baseName,
+            stableSheetName,
             xlsxBlob,
+            appProperties,
             targetFileId
         );
-    }
 
-    // If the previously linked Google Sheet was deleted from Drive (404), create a new one cleanly
-    if (response.status === 404 && targetFileId) {
-        targetFileId = undefined;
-        wasUpdated = false;
-        response = await uploadXlsxAsGoogleSheet(
-            accessToken,
-            baseName,
-            xlsxBlob,
-            undefined
-        );
-    }
-
-    if (!response.ok) {
-        let detail = "";
-        try {
-            const errJson = await response.json();
-            detail = errJson?.error?.message || "";
-        } catch {
-            // Ignore JSON parse failures
-        }
-
-        if (response.status === 403) {
-            throw new Error(
-                detail
-                    ? `Google Drive erişim hatası (403): ${detail}`
-                    : "Google Drive erişim izni reddedildi. Google Cloud Console'da Google Drive API ve drive.file yetkisinin etkin olduğunu kontrol edin."
+        // Retry once with a fresh OAuth token if cached token expired (401)
+        if (response.status === 401) {
+            closePendingTab();
+            clearCachedDriveAccessToken();
+            accessToken = await getGoogleDriveAccessToken(true);
+            if (!forceCreateNew && !targetFileId) {
+                try {
+                    targetFileId = await findExistingGoogleSheetId(
+                        accessToken,
+                        input,
+                        mode,
+                        stableSheetName
+                    );
+                    wasUpdated = Boolean(targetFileId);
+                } catch {
+                    // Ignore
+                }
+            }
+            response = await uploadXlsxAsGoogleSheet(
+                accessToken,
+                stableSheetName,
+                xlsxBlob,
+                appProperties,
+                targetFileId
             );
         }
 
-        throw new Error(
-            detail || `Google Sheets yüklemesi başarısız oldu (HTTP ${response.status}).`
-        );
+        // If the previously linked Google Sheet was deleted from Drive (404), create a new one cleanly
+        if (response.status === 404 && targetFileId) {
+            targetFileId = undefined;
+            wasUpdated = false;
+            response = await uploadXlsxAsGoogleSheet(
+                accessToken,
+                stableSheetName,
+                xlsxBlob,
+                appProperties,
+                undefined
+            );
+        }
+
+        if (!response.ok) {
+            let detail = "";
+            try {
+                const errJson = await response.json();
+                detail = errJson?.error?.message || "";
+            } catch {
+                // Ignore JSON parse failures
+            }
+
+            if (response.status === 403) {
+                throw new Error(
+                    detail
+                        ? `Google Drive erişim hatası (403): ${detail}`
+                        : "Google Drive erişim izni reddedildi. Google Cloud Console'da Google Drive API ve drive.file yetkisinin etkin olduğunu kontrol edin."
+                );
+            }
+
+            throw new Error(
+                detail || `Google Sheets yüklemesi başarısız oldu (HTTP ${response.status}).`
+            );
+        }
+
+        const data = (await response.json()) as {
+            id?: string;
+            name?: string;
+            webViewLink?: string;
+        };
+
+        if (!data.id) {
+            throw new Error("Google Sheets oluşturuldu ancak dosya kimliği alınamadı.");
+        }
+
+        const url =
+            data.webViewLink || `https://docs.google.com/spreadsheets/d/${data.id}/edit`;
+
+        let popupOpened = false;
+        if (pendingTab && !pendingTab.closed) {
+            try {
+                pendingTab.opener = null;
+                pendingTab.location.replace(url);
+                popupOpened = true;
+            } catch {
+                closePendingTab();
+            }
+        }
+
+        if (!popupOpened) {
+            const win = window.open(url, "_blank", "noopener,noreferrer");
+            popupOpened = Boolean(win);
+        }
+
+        return {
+            id: data.id,
+            name: data.name || stableSheetName,
+            url,
+            popupOpened,
+            wasUpdated,
+        };
+    } catch (error) {
+        closePendingTab();
+        throw error;
     }
-
-    const data = (await response.json()) as {
-        id: string;
-        name?: string;
-        webViewLink?: string;
-    };
-
-    const url =
-        data.webViewLink || `https://docs.google.com/spreadsheets/d/${data.id}/edit`;
-
-    const win = window.open(url, "_blank", "noopener,noreferrer");
-    return {
-        id: data.id,
-        name: data.name || baseName,
-        url,
-        popupOpened: Boolean(win),
-        wasUpdated,
-    };
 }
 
 const escapeCsvCell = (val: string | number): string => {
