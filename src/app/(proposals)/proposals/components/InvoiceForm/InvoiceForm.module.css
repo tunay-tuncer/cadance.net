@@ -211,10 +211,44 @@
 }
 
 .radioInput {
-    accent-color: var(--accent, #2972f5);
-    width: 16px;
-    height: 16px;
+    appearance: none;
+    -webkit-appearance: none;
+    width: 17px;
+    height: 17px;
+    flex-shrink: 0;
+    border-radius: 50%;
+    border: 1.5px solid rgba(255, 255, 255, 0.25);
+    background: rgba(255, 255, 255, 0.04);
     cursor: pointer;
+    position: relative;
+    transition: all 0.18s ease;
+    outline: none;
+}
+
+.radioInput:hover {
+    border-color: rgba(255, 255, 255, 0.45);
+}
+
+.radioInput:checked {
+    border-color: var(--accent, #2972f5);
+    background: rgba(41, 114, 245, 0.18);
+    box-shadow: 0 0 0 2px rgba(41, 114, 245, 0.18);
+}
+
+.radioInput:checked::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #60a5fa;
+    transform: translate(-50%, -50%);
+}
+
+.radioInput:focus-visible {
+    box-shadow: 0 0 0 3px rgba(41, 114, 245, 0.35);
 }
 
 .radioTextWrapper {

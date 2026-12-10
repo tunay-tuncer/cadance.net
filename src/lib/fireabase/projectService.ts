@@ -4,6 +4,7 @@ import {
     updateDoc,
     deleteDoc,
     doc,
+    getDocs,
     query,
     orderBy,
     onSnapshot,
@@ -163,11 +164,39 @@ export const updateUserProject = async (
     await updateDoc(projectDocRef, cleanUpdates);
 };
 
-// 6. Delete project
+// 6. Delete project along with all of its Firestore subcollections
+const PROJECT_CHILD_SUBCOLLECTIONS = [
+    "notes",
+    "tasks",
+    "invoices",
+    "calculations",
+    "invoiceWorkItems",
+] as const;
+
 export const deleteUserProject = async (userId: string, projectId: string) => {
     if (!userId || !projectId) return;
 
     const projectDocRef = doc(db, "users", userId, PROJECTS_SUBCOLLECTION, projectId);
+
+    // Collect all child document references across project subcollections
+    const childRefs = [];
+    for (const subName of PROJECT_CHILD_SUBCOLLECTIONS) {
+        const subRef = collection(db, "users", userId, PROJECTS_SUBCOLLECTION, projectId, subName);
+        const snap = await getDocs(subRef);
+        for (const docSnap of snap.docs) {
+            childRefs.push(docSnap.ref);
+        }
+    }
+
+    // Delete in batches of 450 (safely below Firestore's 500-write batch limit)
+    const BATCH_LIMIT = 450;
+    for (let i = 0; i < childRefs.length; i += BATCH_LIMIT) {
+        const batch = writeBatch(db);
+        const chunk = childRefs.slice(i, i + BATCH_LIMIT);
+        chunk.forEach((ref) => batch.delete(ref));
+        await batch.commit();
+    }
+
     await deleteDoc(projectDocRef);
 };
 

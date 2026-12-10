@@ -1,12 +1,8 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { useAuth } from "@/context/AuthContext";
 import { format, parseISO } from "date-fns";
-import {
-    ProjectItem,
-    subscribeToUserProjects
-} from "@/lib/fireabase/projectService";
+import { ProjectItem } from "@/lib/fireabase/projectService";
 import {
     MdEdit,
     MdDelete,
@@ -16,13 +12,14 @@ import {
     MdTrendingDown,
     MdContentCopy,
 } from "react-icons/md";
-import { FaChevronDown } from "react-icons/fa";
 import CustomDatePicker from "@/components/ui/CustomDatePicker/CustomDatePicker";
+import CustomSelect, { SelectOption } from "@/components/ui/CustomSelect/CustomSelect";
 import { FinanceItem, NewFinanceInput } from "@/lib/fireabase/financeService";
 import styles from "./FinanceTableCard.module.css";
 
 interface TableRowProps {
     item?: FinanceItem;
+    projects: ProjectItem[];
     isNew?: boolean;
     isEditingExternal?: boolean;
     onSaveNew?: (record: NewFinanceInput) => Promise<void>;
@@ -39,6 +36,7 @@ const formatCurrency = (amount: number): string => {
 
 const TableRow: React.FC<TableRowProps> = ({
     item,
+    projects,
     isNew = false,
     isEditingExternal = false,
     onSaveNew,
@@ -64,9 +62,6 @@ const TableRow: React.FC<TableRowProps> = ({
         item?.transactionType || "Income"
     );
     const [catagory, setCatagory] = useState<string>(item?.catagory || "Project");
-    const { user } = useAuth();
-    const [projects, setProjects] = useState<ProjectItem[]>([]);
-    const [loading, setLoading] = useState<boolean>(Boolean(user?.uid));
     const [explanation, setExplanation] = useState<string>(
         item?.explanation || ""
     );
@@ -85,19 +80,12 @@ const TableRow: React.FC<TableRowProps> = ({
     // Calculate dynamic summary during editing
     const currentSummary = (Number(income) || 0) - (Number(expense) || 0);
 
+    // Default project selection for new rows once shared projects list arrives
     useEffect(() => {
-        if (!user?.uid) return;
-
-        const unsubscribe = subscribeToUserProjects(user.uid, (fetchedProjects) => {
-            setProjects(fetchedProjects);
-            setLoading(false);
-            if (isNew && fetchedProjects.length > 0) {
-                setExplanation((prev) => (!prev ? fetchedProjects[0].name : prev));
-            }
-        });
-
-        return () => unsubscribe();
-    }, [user?.uid, isNew]);
+        if (isNew && catagory === "Project" && projects.length > 0) {
+            setExplanation((prev) => (!prev ? projects[0].name : prev));
+        }
+    }, [isNew, catagory, projects]);
 
 
     const handleSave = async () => {
@@ -188,8 +176,7 @@ const TableRow: React.FC<TableRowProps> = ({
         return styles.typeDefault;
     };
 
-    const handleCategoryChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
-        const newCat = e.target.value;
+    const handleCategoryChange = (newCat: string) => {
         setCatagory(newCat);
         if (newCat === "Project") {
             const matchesProject = projects.some((p) => p.name === explanation);
@@ -203,6 +190,55 @@ const TableRow: React.FC<TableRowProps> = ({
             }
         }
     };
+
+    const transactionTypeOptions: SelectOption[] = [
+        {
+            value: "Income",
+            label: "Income",
+            icon: <MdTrendingUp size={14} />,
+            textColor: "#4ade80",
+        },
+        {
+            value: "Expense",
+            label: "Expense",
+            icon: <MdTrendingDown size={14} />,
+            textColor: "#f87171",
+        },
+    ];
+
+    const categoryOptions: SelectOption[] = [
+        { value: "Project", label: "Project" },
+        { value: "Tunay Salary", label: "Tunay Salary" },
+        { value: "Gökcan Salary", label: "Gökcan Salary" },
+        { value: "Payment", label: "Payment" },
+        ...(catagory &&
+        !["Project", "Tunay Salary", "TunaySalary", "Gökcan Salary", "GökcanSalary", "Payment"].includes(
+            catagory
+        )
+            ? [{ value: catagory, label: catagory }]
+            : []),
+    ];
+
+    const projectOptions: SelectOption[] = projects.map((proj) => ({
+        value: proj.name,
+        label: proj.name,
+        badge: proj.type,
+    }));
+
+    const paymentMethodOptions: SelectOption[] = [
+        { value: "Bank Transfer", label: "Bank Transfer" },
+        { value: "Credit Card", label: "Credit Card" },
+        { value: "Cash", label: "Cash" },
+        ...(paymentMethod && !["Bank Transfer", "Credit Card", "Cash"].includes(paymentMethod)
+            ? [{ value: paymentMethod, label: paymentMethod }]
+            : []),
+    ];
+
+    const statusOptions: SelectOption[] = [
+        { value: "Completed", label: "Completed", dotColor: "#34d399", textColor: "#34d399" },
+        { value: "Pending", label: "Pending", dotColor: "#fbbf24", textColor: "#fbbf24" },
+        { value: "Cancelled", label: "Cancelled", dotColor: "#f87171", textColor: "#f87171" },
+    ];
 
     // EDIT / NEW ROW VIEW
     if (isEditing) {
@@ -220,40 +256,30 @@ const TableRow: React.FC<TableRowProps> = ({
                 {/* 2. Transaction Type */}
                 <td className={styles.tableRowItem}>
                     <div className={styles.rowSelectWrapper}>
-                        <select
-                            className={`${styles.rowSelect} ${transactionType === "Income" ? styles.selectIncome : styles.selectExpense
-                                }`}
+                        <CustomSelect
                             value={transactionType}
-                            onChange={(e) => setTransactionType(e.target.value)}
+                            onChange={setTransactionType}
+                            options={transactionTypeOptions}
+                            ariaLabel="Transaction type"
                             disabled={saving}
-                        >
-                            <option value="Income">▲ Income</option>
-                            <option value="Expense">▼ Expense</option>
-                        </select>
-                        <FaChevronDown className={styles.selectChevron} />
+                            compact={true}
+                            menuMinWidth={135}
+                        />
                     </div>
                 </td>
 
-                {/* 3. Catagory */}
+                {/* 3. Category */}
                 <td className={styles.tableRowItem}>
                     <div className={styles.rowSelectWrapper}>
-                        <select
-                            className={styles.rowSelect}
+                        <CustomSelect
                             value={catagory}
                             onChange={handleCategoryChange}
+                            options={categoryOptions}
+                            ariaLabel="Category"
                             disabled={saving}
-                        >
-                            <option value="Project">Project</option>
-                            <option value="Tunay Salary">Tunay Salary</option>
-                            <option value="Gökcan Salary">Gökcan Salary</option>
-                            <option value="Payment">Payment</option>
-                            {/* If existing item has a different custom category, keep it */}
-                            {catagory &&
-                                !["Project", "Tunay Salary", "TunaySalary", "Gökcan Salary", "GökcanSalary", "Payment"].includes(
-                                    catagory
-                                ) && <option value={catagory}>{catagory}</option>}
-                        </select>
-                        <FaChevronDown className={styles.selectChevron} />
+                            compact={true}
+                            menuMinWidth={155}
+                        />
                     </div>
                 </td>
 
@@ -261,30 +287,21 @@ const TableRow: React.FC<TableRowProps> = ({
                 <td className={styles.tableRowItem}>
                     {catagory === "Project" ? (
                         <div className={styles.rowSelectWrapper}>
-                            <select
-                                className={styles.rowSelect}
+                            <CustomSelect
                                 value={explanation}
-                                onChange={(e) => setExplanation(e.target.value)}
+                                onChange={setExplanation}
+                                options={projectOptions}
+                                placeholder={
+                                    projects.length === 0
+                                        ? "No projects available"
+                                        : "Select a project..."
+                                }
+                                emptyText="No projects available"
+                                ariaLabel="Linked project"
                                 disabled={saving || projects.length === 0}
-                            >
-                                {projects.length === 0 ? (
-                                    <option value="">No projects available</option>
-                                ) : (
-                                    <>
-                                        {!projects.some((p) => p.name === explanation) && (
-                                            <option value="" disabled>
-                                                Select a project...
-                                            </option>
-                                        )}
-                                        {projects.map((proj) => (
-                                            <option key={proj.id} value={proj.name}>
-                                                {proj.name} ({proj.type})
-                                            </option>
-                                        ))}
-                                    </>
-                                )}
-                            </select>
-                            <FaChevronDown className={styles.selectChevron} />
+                                compact={true}
+                                menuMinWidth={220}
+                            />
                         </div>
                     ) : (
                         <input
@@ -335,38 +352,30 @@ const TableRow: React.FC<TableRowProps> = ({
                 {/* 7. Payment Method */}
                 <td className={styles.tableRowItem}>
                     <div className={styles.rowSelectWrapper}>
-                        <select
-                            className={styles.rowSelect}
+                        <CustomSelect
                             value={paymentMethod}
-                            onChange={(e) => setPaymentMethod(e.target.value)}
+                            onChange={setPaymentMethod}
+                            options={paymentMethodOptions}
+                            ariaLabel="Payment method"
                             disabled={saving}
-                        >
-                            <option value="Bank Transfer">Bank Transfer</option>
-                            <option value="Cash">Cash</option>
-                        </select>
-                        <FaChevronDown className={styles.selectChevron} />
+                            compact={true}
+                            menuMinWidth={150}
+                        />
                     </div>
                 </td>
 
                 {/* 8. Status */}
                 <td className={styles.tableRowItem}>
                     <div className={styles.rowSelectWrapper}>
-                        <select
-                            className={`${styles.rowSelect} ${status === "Completed"
-                                ? styles.selectCompleted
-                                : status === "Pending"
-                                    ? styles.selectPending
-                                    : styles.selectCancelled
-                                }`}
+                        <CustomSelect
                             value={status}
-                            onChange={(e) => setStatus(e.target.value)}
+                            onChange={setStatus}
+                            options={statusOptions}
+                            ariaLabel="Transaction status"
                             disabled={saving}
-                        >
-                            <option value="Completed">● Completed</option>
-                            <option value="Pending">● Pending</option>
-                            <option value="Cancelled">● Cancelled</option>
-                        </select>
-                        <FaChevronDown className={styles.selectChevron} />
+                            compact={true}
+                            menuMinWidth={140}
+                        />
                     </div>
                 </td>
 

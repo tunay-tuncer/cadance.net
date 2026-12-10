@@ -1,10 +1,10 @@
 "use client";
 
 import React from "react";
-import { MdSort, MdFilterAlt, MdClose } from "react-icons/md";
-import { FaChevronDown } from "react-icons/fa";
+import { MdSort, MdFilterAlt, MdClose, MdTrendingUp, MdTrendingDown } from "react-icons/md";
 import { FinanceItem } from "@/lib/fireabase/financeService";
 import CustomDatePicker from "@/components/ui/CustomDatePicker/CustomDatePicker";
+import CustomSelect, { SelectOption } from "@/components/ui/CustomSelect/CustomSelect";
 import styles from "./FinanceTableCard.module.css";
 
 export interface SortOption {
@@ -277,21 +277,39 @@ const Filter: React.FC<FilterProps> = ({
         }
 
         if (selectedFieldConfig?.type === "select") {
+            const valueOptions: SelectOption[] = (selectedFieldConfig.options || []).map((opt) => {
+                if (selectedFieldConfig.id === "status") {
+                    const color =
+                        opt === "Completed"
+                            ? "#34d399"
+                            : opt === "Pending"
+                            ? "#fbbf24"
+                            : "#f87171";
+                    return { value: opt, label: opt, dotColor: color, textColor: color };
+                }
+                if (selectedFieldConfig.id === "transactionType") {
+                    const isIncome = opt === "Income";
+                    return {
+                        value: opt,
+                        label: opt,
+                        icon: isIncome ? <MdTrendingUp size={14} /> : <MdTrendingDown size={14} />,
+                        textColor: isIncome ? "#4ade80" : "#f87171",
+                    };
+                }
+                return { value: opt, label: opt };
+            });
+
             return (
-                <div className={styles.filterSelectWrapper}>
-                    <select
+                <div className={styles.filterCustomSelectBox}>
+                    <CustomSelect
                         value={filterCriteria.value}
-                        onChange={(e) => handleValueChange(e.target.value)}
-                        className={styles.filterSelect}
-                    >
-                        <option value="">Select option...</option>
-                        {selectedFieldConfig.options?.map((opt) => (
-                            <option key={opt} value={opt} className={styles.sortOption}>
-                                {opt}
-                            </option>
-                        ))}
-                    </select>
-                    <FaChevronDown className={styles.sortChevron} />
+                        onChange={handleValueChange}
+                        options={valueOptions}
+                        placeholder="Select option..."
+                        ariaLabel="Filter value"
+                        compact={true}
+                        menuMinWidth={165}
+                    />
                 </div>
             );
         }
@@ -319,46 +337,30 @@ const Filter: React.FC<FilterProps> = ({
                 </div>
 
                 {/* 1. Field Dropdown */}
-                <div className={styles.filterSelectWrapper}>
-                    <select
+                <div className={styles.filterCustomSelectBox}>
+                    <CustomSelect
                         value={filterCriteria.field}
-                        onChange={(e) => handleFieldChange(e.target.value)}
-                        className={styles.filterSelect}
-                        aria-label="Filter field"
-                    >
-                        <option value="">Select Field...</option>
-                        {FILTER_FIELDS.map((f) => (
-                            <option key={f.id} value={f.id} className={styles.sortOption}>
-                                {f.label}
-                            </option>
-                        ))}
-                    </select>
-                    <FaChevronDown className={styles.sortChevron} />
+                        onChange={handleFieldChange}
+                        options={FILTER_FIELDS.map((f) => ({ value: f.id, label: f.label }))}
+                        placeholder="Select Field..."
+                        ariaLabel="Filter field"
+                        compact={true}
+                        menuMinWidth={165}
+                    />
                 </div>
 
                 {/* 2. Operator Dropdown */}
-                <div
-                    className={`${styles.filterSelectWrapper} ${
-                        !isStep2Enabled ? styles.filterDisabled : ""
-                    }`}
-                >
-                    <select
+                <div className={styles.filterCustomSelectBox}>
+                    <CustomSelect
                         value={filterCriteria.operator}
-                        onChange={(e) => handleOperatorChange(e.target.value)}
+                        onChange={handleOperatorChange}
+                        options={availableOperators.map((op) => ({ value: op.value, label: op.label }))}
+                        placeholder={isStep2Enabled ? "Select Operator..." : "Operator..."}
+                        ariaLabel="Filter operator"
                         disabled={!isStep2Enabled}
-                        className={styles.filterSelect}
-                        aria-label="Filter operator"
-                    >
-                        <option value="">
-                            {isStep2Enabled ? "Select Operator..." : "Operator..."}
-                        </option>
-                        {availableOperators.map((op) => (
-                            <option key={op.value} value={op.value} className={styles.sortOption}>
-                                {op.label}
-                            </option>
-                        ))}
-                    </select>
-                    <FaChevronDown className={styles.sortChevron} />
+                        compact={true}
+                        menuMinWidth={165}
+                    />
                 </div>
 
                 {/* 3. Value Input */}
@@ -383,20 +385,15 @@ const Filter: React.FC<FilterProps> = ({
             <div className={styles.sortContainer}>
                 <MdSort className={styles.sortIcon} />
                 <span className={styles.sortText}>Sort by:</span>
-                <div className={styles.sortSelectWrapper}>
-                    <select
+                <div className={styles.sortCustomSelectBox}>
+                    <CustomSelect
                         value={sortType}
-                        onChange={(e) => onSortChange(e.target.value)}
-                        className={styles.sortSelect}
-                        aria-label="Sort transactions"
-                    >
-                        {SORT_OPTIONS.map((opt) => (
-                            <option key={opt.value} value={opt.value} className={styles.sortOption}>
-                                {opt.label}
-                            </option>
-                        ))}
-                    </select>
-                    <FaChevronDown className={styles.sortChevron} />
+                        onChange={onSortChange}
+                        options={SORT_OPTIONS.map((opt) => ({ value: opt.value, label: opt.label }))}
+                        ariaLabel="Sort transactions"
+                        compact={true}
+                        menuMinWidth={185}
+                    />
                 </div>
             </div>
         </div>

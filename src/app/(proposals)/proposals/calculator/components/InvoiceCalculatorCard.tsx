@@ -28,6 +28,7 @@ import {
     ROUND_UP_OPTIONS,
     roundUpAmount,
 } from "../../utils/calculatorMath";
+import { parseTurkishNumber } from "../../types/invoice";
 import {
     exportCalculatorToExcel,
     exportCalculatorToGoogleSheets,
@@ -179,13 +180,13 @@ export default function InvoiceCalculatorCard() {
         const unsubscribe = subscribeToUserProjects(user.uid, (fetched) => {
             setProjects(fetched);
             setProjectsLoading(false);
-            if (fetched.length > 0 && !selectedProjectId) {
-                setSelectedProjectId(fetched[0].id);
+            if (fetched.length > 0) {
+                setSelectedProjectId((prev) => prev || fetched[0].id);
             }
         });
 
         return () => unsubscribe();
-    }, [user?.uid, selectedProjectId]);
+    }, [user?.uid]);
 
     // Helpers to cleanly apply or reset active calculation state
     const resetActiveCalculationState = () => {
@@ -413,9 +414,23 @@ export default function InvoiceCalculatorCard() {
     const handleTargetProfitChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         const raw = e.target.value;
         setTargetProfitInput(raw);
-        const parsed = parseFloat(raw.replace(/[^\d.-]/g, "")) || 0;
-        setTargetProfit(parsed >= 0 ? parsed : 0);
+        const parsed = parseTurkishNumber(raw);
+        setTargetProfit(!isNaN(parsed) && parsed >= 0 ? parsed : 0);
         setHasUnsavedChanges(true);
+    };
+
+    const handleTargetProfitFocus = () => {
+        if (targetProfit > 0) {
+            setTargetProfitInput(String(targetProfit).replace(".", ","));
+        }
+    };
+
+    const handleTargetProfitBlur = () => {
+        if (targetProfit > 0) {
+            setTargetProfitInput(targetProfit.toLocaleString("tr-TR"));
+        } else {
+            setTargetProfitInput("");
+        }
     };
 
     // Toggle project billed status
@@ -462,7 +477,7 @@ export default function InvoiceCalculatorCard() {
             number: newNumber.trim() || String(nextCount).padStart(2, "0"),
             name: newName.trim(),
             description: newDescription.trim(),
-            rawCost: parseFloat(newRawCost.replace(/[^\d.-]/g, "")) || 0,
+            rawCost: Math.max(0, parseTurkishNumber(newRawCost) || 0),
             canBeBilled: newIsConsultingFee ? true : newCanBeBilled,
             isConsultingFee: newIsConsultingFee,
         };
@@ -527,7 +542,7 @@ export default function InvoiceCalculatorCard() {
                     number: editNumber.trim() || item.number,
                     name: editName.trim() || item.name,
                     description: editDescription.trim(),
-                    rawCost: parseFloat(editRawCost.replace(/[^\d.-]/g, "")) || 0,
+                    rawCost: Math.max(0, parseTurkishNumber(editRawCost) || 0),
                     canBeBilled: editIsConsultingFee ? true : editCanBeBilled,
                     isConsultingFee: editIsConsultingFee,
                 };
@@ -1032,7 +1047,13 @@ export default function InvoiceCalculatorCard() {
 
         setIsSaving(true);
         try {
-            const totals = calculateCalculationTotals(workItems, targetProfit, isProjectBilled, useGrossUp, roundUpStep);
+            const totals = calculateCalculationTotals(
+                workItems,
+                targetProfit,
+                Boolean(targetProject.isBilled),
+                useGrossUp,
+                roundUpStep
+            );
             const calcName = activeCalculationName.trim() || `${targetProject.name} - Hesap Planı`;
 
             const newDocId = await moveProjectCalculation(
@@ -1321,6 +1342,8 @@ export default function InvoiceCalculatorCard() {
                                                 type="text"
                                                 value={targetProfitInput}
                                                 onChange={handleTargetProfitChange}
+                                                onFocus={handleTargetProfitFocus}
+                                                onBlur={handleTargetProfitBlur}
                                                 placeholder="0"
                                                 className={styles.profitInput}
                                             />
@@ -1703,7 +1726,8 @@ export default function InvoiceCalculatorCard() {
                                     </td>
                                     <td className={styles.tableCell}>
                                         <input
-                                            type="number"
+                                            type="text"
+                                            inputMode="decimal"
                                             value={newRawCost}
                                             onChange={(e) => setNewRawCost(e.target.value)}
                                             onKeyDown={handleNewRowKeyDown}
@@ -1715,7 +1739,7 @@ export default function InvoiceCalculatorCard() {
                                         <div className={styles.cellProfitContainer}>
                                             {newIsConsultingFee ? (
                                                 <span className={styles.consultingPreviewPrice}>
-                                                    {formatCurrency(parseFloat(newRawCost.replace(/[^\d.-]/g, "")) || 0)}
+                                                    {formatCurrency(Math.max(0, parseTurkishNumber(newRawCost) || 0))}
                                                     <small className={styles.consultingPreviewHint}> (Ek kâr yok)</small>
                                                 </span>
                                             ) : (
@@ -1723,13 +1747,13 @@ export default function InvoiceCalculatorCard() {
                                                     {distributableProfit > 0 || roundUpStep > 0
                                                         ? `~${formatCurrency(
                                                               roundUpAmount(
-                                                                  (parseFloat(newRawCost.replace(/[^\d.-]/g, "")) || 0) +
+                                                                  Math.max(0, parseTurkishNumber(newRawCost) || 0) +
                                                                       (distributableProfit > 0
                                                                           ? totalRawCost > 0
                                                                               ? Math.round(
                                                                                     distributableProfit *
-                                                                                        ((parseFloat(newRawCost.replace(/[^\d.-]/g, "")) || 0) /
-                                                                                            (totalRawCost + (parseFloat(newRawCost.replace(/[^\d.-]/g, "")) || 0)))
+                                                                                        (Math.max(0, parseTurkishNumber(newRawCost) || 0) /
+                                                                                            (totalRawCost + Math.max(0, parseTurkishNumber(newRawCost) || 0)))
                                                                                 )
                                                                               : distributableProfit
                                                                           : 0),
@@ -1846,7 +1870,8 @@ export default function InvoiceCalculatorCard() {
                                                 </td>
                                                 <td className={styles.tableCell}>
                                                     <input
-                                                        type="number"
+                                                        type="text"
+                                                        inputMode="decimal"
                                                         value={editRawCost}
                                                         onChange={(e) =>
                                                             setEditRawCost(e.target.value)
@@ -1859,7 +1884,7 @@ export default function InvoiceCalculatorCard() {
                                                     <div className={styles.cellProfitContainer}>
                                                         {editIsConsultingFee ? (
                                                             <span className={styles.consultingPreviewPrice}>
-                                                                {formatCurrency(parseFloat(editRawCost.replace(/[^\d.-]/g, "")) || 0)}
+                                                                {formatCurrency(Math.max(0, parseTurkishNumber(editRawCost) || 0))}
                                                                 <small className={styles.consultingPreviewHint}> (Ek kâr yok)</small>
                                                             </span>
                                                         ) : (
@@ -1867,12 +1892,12 @@ export default function InvoiceCalculatorCard() {
                                                                 {distributableProfit > 0 || roundUpStep > 0
                                                                     ? `~${formatCurrency(
                                                                           roundUpAmount(
-                                                                              (parseFloat(editRawCost.replace(/[^\d.-]/g, "")) || 0) +
+                                                                              Math.max(0, parseTurkishNumber(editRawCost) || 0) +
                                                                                   (distributableProfit > 0
                                                                                       ? totalRawCost > 0
                                                                                           ? Math.round(
                                                                                                 distributableProfit *
-                                                                                                    ((parseFloat(editRawCost.replace(/[^\d.-]/g, "")) || 0) /
+                                                                                                    (Math.max(0, parseTurkishNumber(editRawCost) || 0) /
                                                                                                         totalRawCost)
                                                                                             )
                                                                                           : distributableProfit

@@ -1,6 +1,7 @@
 @import url('https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@0,100..900;1,100..900&display=swap');
 
 :root {
+  color-scheme: dark;
   --bgDark: #0d0d12;
   --bgLight: #ffffff;
   --textWhite: #ffffff;
@@ -68,4 +69,16 @@ a,
 input,
 textarea {
   -webkit-tap-highlight-color: transparent;
+}
+
+/* Remove ugly browser-default white spin arrows on numeric inputs */
+input[type="number"] {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
 }

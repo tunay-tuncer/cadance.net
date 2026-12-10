@@ -23,6 +23,7 @@ import {
 } from "@/lib/fireabase/projectService";
 import {
     FinanceItem,
+    isRealizedFinanceStatus,
     subscribeToUserFinanceRecords,
 } from "@/lib/fireabase/financeService";
 import ProjectItemCard from "./ProjectItemCard";
@@ -80,6 +81,7 @@ const ProjectsCard = () => {
               const linkedFinances = financeRecords.filter(
                   (r) =>
                       r.catagory === "Project" &&
+                      isRealizedFinanceStatus(r.status) &&
                       (r.projectId === project.id ||
                           r.explanation.trim().toLowerCase() === project.name.trim().toLowerCase())
               );

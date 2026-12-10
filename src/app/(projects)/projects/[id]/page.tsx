@@ -52,6 +52,7 @@ import {
 } from "@/lib/fireabase/projectInvoiceService";
 import {
     FinanceItem,
+    isRealizedFinanceStatus,
     subscribeToUserFinanceRecords,
 } from "@/lib/fireabase/financeService";
 import ProjectTypeDropdown, {
@@ -172,18 +173,21 @@ export default function ProjectDetailPage() {
 
     const typeConfig = getProjectTypeConfig(project.type);
 
-    // Calculate finances linked to this project
+    // Calculate finances linked to this project (only Completed entries count as realized received/spent)
     const linkedFinances = finances.filter(
         (r) =>
             r.catagory === "Project" &&
             (r.projectId === project.id ||
                 r.explanation.trim().toLowerCase() === project.name.trim().toLowerCase())
     );
-    const totalReceived = linkedFinances.reduce(
+    const realizedFinances = linkedFinances.filter((r) =>
+        isRealizedFinanceStatus(r.status)
+    );
+    const totalReceived = realizedFinances.reduce(
         (sum, r) => sum + (Number(r.income) || 0),
         0
     );
-    const totalSpent = linkedFinances.reduce(
+    const totalSpent = realizedFinances.reduce(
         (sum, r) => sum + (Number(r.expense) || 0),
         0
     );

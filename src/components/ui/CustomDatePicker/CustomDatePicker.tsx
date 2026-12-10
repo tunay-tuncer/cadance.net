@@ -10,20 +10,54 @@ import {
     eachDayOfInterval,
     isSameMonth,
     isSameDay,
+    isValid,
     addMonths,
     subMonths,
     parseISO,
 } from "date-fns";
+import { tr } from "date-fns/locale";
 import { FaChevronLeft, FaChevronRight, FaChevronDown } from "react-icons/fa";
 import { MdCalendarToday } from "react-icons/md";
 import styles from "./CustomDatePicker.module.css";
 
 export interface CustomDatePickerProps {
-    value: string; // 'yyyy-MM-dd'
+    value: string; // 'yyyy-MM-dd' (also gracefully parses 'dd.MM.yyyy' / 'dd/MM/yyyy')
     onChange: (date: string) => void;
     compact?: boolean;
     className?: string;
 }
+
+const parseDateValue = (val?: string): Date | null => {
+    if (!val || !val.trim()) return null;
+    const trimmed = val.trim();
+
+    // Support Turkish DD.MM.YYYY or DD/MM/YYYY format
+    const dmyMatch = trimmed.match(/^(\d{1,2})[./](\d{1,2})[./](\d{4})$/);
+    if (dmyMatch) {
+        const day = Number(dmyMatch[1]);
+        const month = Number(dmyMatch[2]);
+        const year = Number(dmyMatch[3]);
+        const constructed = new Date(year, month - 1, day);
+        if (
+            isValid(constructed) &&
+            constructed.getFullYear() === year &&
+            constructed.getMonth() === month - 1 &&
+            constructed.getDate() === day
+        ) {
+            return constructed;
+        }
+    }
+
+    try {
+        const isoParsed = parseISO(trimmed);
+        if (isValid(isoParsed)) return isoParsed;
+    } catch {
+        // Ignore and try native fallback
+    }
+
+    const nativeParsed = new Date(trimmed);
+    return isValid(nativeParsed) ? nativeParsed : null;
+};
 
 const CustomDatePicker: React.FC<CustomDatePickerProps> = ({
     value,
@@ -34,15 +68,9 @@ const CustomDatePicker: React.FC<CustomDatePickerProps> = ({
     const [isOpen, setIsOpen] = useState<boolean>(false);
     const containerRef = useRef<HTMLDivElement>(null);
 
-    const parseValueToDate = (val: string) => {
-        try {
-            return val ? parseISO(val) : new Date();
-        } catch {
-            return new Date();
-        }
-    };
-
-    const [currentMonth, setCurrentMonth] = useState<Date>(() => parseValueToDate(value));
+    const [currentMonth, setCurrentMonth] = useState<Date>(
+        () => parseDateValue(value) || new Date()
+    );
 
     // Close on click outside
     useEffect(() => {
@@ -68,8 +96,9 @@ const CustomDatePicker: React.FC<CustomDatePickerProps> = ({
         };
     }, [isOpen]);
 
-    // Calendar grid calculations
-    const monthStart = startOfMonth(currentMonth);
+    // Calendar grid calculations (safe even if currentMonth were ever invalid)
+    const safeMonth = isValid(currentMonth) ? currentMonth : new Date();
+    const monthStart = startOfMonth(safeMonth);
     const monthEnd = endOfMonth(monthStart);
     const startDate = startOfWeek(monthStart, { weekStartsOn: 1 });
     const endDate = endOfWeek(monthEnd, { weekStartsOn: 1 });
@@ -79,7 +108,7 @@ const CustomDatePicker: React.FC<CustomDatePickerProps> = ({
 
     const toggleOpen = () => {
         if (!isOpen) {
-            setCurrentMonth(parseValueToDate(value));
+            setCurrentMonth(parseDateValue(value) || new Date());
             if (containerRef.current) {
                 const rect = containerRef.current.getBoundingClientRect();
                 const spaceBelow = window.innerHeight - rect.bottom;
@@ -91,12 +120,12 @@ const CustomDatePicker: React.FC<CustomDatePickerProps> = ({
 
     const nextMonth = (e: React.MouseEvent) => {
         e.stopPropagation();
-        setCurrentMonth(addMonths(currentMonth, 1));
+        setCurrentMonth(addMonths(safeMonth, 1));
     };
 
     const prevMonth = (e: React.MouseEvent) => {
         e.stopPropagation();
-        setCurrentMonth(subMonths(currentMonth, 1));
+        setCurrentMonth(subMonths(safeMonth, 1));
     };
 
     const goToToday = (e: React.MouseEvent) => {
@@ -112,21 +141,11 @@ const CustomDatePicker: React.FC<CustomDatePickerProps> = ({
         setIsOpen(false);
     };
 
-    const formattedDisplayDate = (() => {
-        try {
-            return format(parseISO(value), compact ? "dd/MM/yy" : "dd MMM yyyy");
-        } catch {
-            return value || "Select date";
-        }
-    })();
+    const selectedDateObj = parseDateValue(value);
 
-    const selectedDateObj = (() => {
-        try {
-            return parseISO(value);
-        } catch {
-            return null;
-        }
-    })();
+    const formattedDisplayDate = selectedDateObj
+        ? format(selectedDateObj, compact ? "dd.MM.yy" : "dd MMM yyyy", { locale: tr })
+        : value || "Tarih seç";
 
     return (
         <div className={`${styles.customDatePickerContainer} ${className}`} ref={containerRef}>
@@ -137,7 +156,7 @@ const CustomDatePicker: React.FC<CustomDatePickerProps> = ({
                     isOpen ? styles.customDateTriggerActive : ""
                 }`}
                 onClick={toggleOpen}
-                aria-label="Select date"
+                aria-label="Tarih seç"
                 aria-expanded={isOpen}
             >
                 <div className={styles.dateTriggerLeft}>
@@ -160,14 +179,14 @@ const CustomDatePicker: React.FC<CustomDatePickerProps> = ({
                     <div className={styles.pickerHeader}>
                         <div className={styles.pickerTitleSection}>
                             <span className={styles.pickerMonthTitle}>
-                                {format(currentMonth, "MMMM yyyy")}
+                                {format(safeMonth, "MMMM yyyy", { locale: tr })}
                             </span>
                             <button
                                 type="button"
                                 onClick={goToToday}
                                 className={styles.pickerTodayBtn}
                             >
-                                Today
+                                Bugün
                             </button>
                         </div>
 
@@ -176,7 +195,7 @@ const CustomDatePicker: React.FC<CustomDatePickerProps> = ({
                                 type="button"
                                 onClick={prevMonth}
                                 className={styles.pickerNavBtn}
-                                aria-label="Previous month"
+                                aria-label="Önceki ay"
                             >
                                 <FaChevronLeft size={10} />
                             </button>
@@ -184,30 +203,30 @@ const CustomDatePicker: React.FC<CustomDatePickerProps> = ({
                                 type="button"
                                 onClick={nextMonth}
                                 className={styles.pickerNavBtn}
-                                aria-label="Next month"
+                                aria-label="Sonraki ay"
                             >
                                 <FaChevronRight size={10} />
                             </button>
                         </div>
                     </div>
 
-                    {/* Weekdays row: Mon Tue Wed Thu Fri Sat Sun */}
+                    {/* Weekdays row: Pzt Sal Çar Per Cum Cmt Paz */}
                     <div className={styles.pickerWeekdays}>
-                        <span>Mo</span>
-                        <span>Tu</span>
-                        <span>We</span>
-                        <span>Th</span>
-                        <span>Fr</span>
-                        <span>Sa</span>
-                        <span>Su</span>
+                        <span>Pzt</span>
+                        <span>Sal</span>
+                        <span>Çar</span>
+                        <span>Per</span>
+                        <span>Cum</span>
+                        <span>Cmt</span>
+                        <span>Paz</span>
                     </div>
 
                     {/* Days grid */}
                     <div className={styles.pickerDaysGrid}>
                         {days.map((day) => {
-                            const isSelected = selectedDateObj && isSameDay(day, selectedDateObj);
+                            const isSelected = Boolean(selectedDateObj && isSameDay(day, selectedDateObj));
                             const isToday = isSameDay(day, new Date());
-                            const isCurrentMonth = isSameMonth(day, currentMonth);
+                            const isCurrentMonth = isSameMonth(day, safeMonth);
 
                             return (
                                 <button

@@ -13,6 +13,7 @@ import {
     MdOutlineAutoMode,
 } from 'react-icons/md';
 import { MailContentData, MailDesignConfig } from '@/types/mail';
+import { useAuth } from '@/context/AuthContext';
 import styles from './SendMailModal.module.css';
 
 interface SendMailModalProps {
@@ -42,6 +43,7 @@ export default function SendMailModal({
     downloadSuccess,
     onSentSuccessfully,
 }: SendMailModalProps) {
+    const { user } = useAuth();
     const [isSending, setIsSending] = useState(false);
     const [sendSuccessMessage, setSendSuccessMessage] = useState<string | null>(null);
     const [sendErrorMessage, setSendErrorMessage] = useState<string | null>(null);
@@ -49,6 +51,11 @@ export default function SendMailModal({
     if (!isOpen) return null;
 
     const handleDirectSend = async () => {
+        if (!user) {
+            setSendErrorMessage('E-posta göndermek için oturum açmanız gerekiyor.');
+            return;
+        }
+
         if (!content.clientEmail || !content.clientEmail.trim()) {
             setSendErrorMessage('Lütfen geçerli bir alıcı e-posta adresi girin.');
             return;
@@ -59,10 +66,12 @@ export default function SendMailModal({
         setSendSuccessMessage(null);
 
         try {
+            const idToken = await user.getIdToken();
             const response = await fetch('/api/send-mail', {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
+                    Authorization: `Bearer ${idToken}`,
                 },
                 body: JSON.stringify({
                     to: content.clientEmail.trim(),
@@ -91,7 +100,7 @@ export default function SendMailModal({
         } catch (err: any) {
             console.error('Send mail error:', err);
             setSendErrorMessage(
-                err.message || 'E-posta gönderilemedi. Lütfen bağlantınızı ve .env ayarlarınızı kontrol edin.'
+                err.message || 'E-posta gönderilemedi. Lütfen internet bağlantınızı kontrol edip tekrar deneyin.'
             );
         } finally {
             setIsSending(false);
@@ -181,10 +190,10 @@ export default function SendMailModal({
                                 </div>
                                 <div className={styles.cardTexts}>
                                     <span className={styles.cardTitle}>
-                                        {isSending ? 'E-Posta Gönderiliyor...' : 'Doğrudan Gönder (.env Otomasyonu)'}
+                                        {isSending ? 'E-Posta Gönderiliyor...' : 'Doğrudan Gönder'}
                                     </span>
                                     <span className={styles.cardDesc}>
-                                        .env içindeki Email_User ve Email_Pass bilgileriyle anında alıcıya iletir
+                                        Stüdyo e-posta sunucusu üzerinden alıcıya anında iletir
                                     </span>
                                 </div>
                             </div>

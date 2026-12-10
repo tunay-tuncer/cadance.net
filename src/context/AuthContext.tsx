@@ -2,7 +2,7 @@
 'use client';
 
 import { createContext, useContext, useEffect, useState, ReactNode } from "react";
-import { onAuthStateChanged, User } from "firebase/auth"; // Direct import from Firebase SDK
+import { onIdTokenChanged, User } from "firebase/auth"; // Direct import from Firebase SDK
 import { auth } from "../lib/fireabase/client";             // Fixed path & alias
 
 interface AuthContextType {
@@ -18,11 +18,12 @@ const AuthContext = createContext<AuthContextType>({
 export default function AuthProvider({ children }: { children: ReactNode }) {
     const [user, setUser] = useState<User | null>(null);
     const [loading, setLoading] = useState<boolean>(true);
+    const [, setProfileVersion] = useState<number>(0);
 
     useEffect(() => {
-        const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
+        const unsubscribe = onIdTokenChanged(auth, (currentUser) => {
             setUser(currentUser);
-            console.log(user);
+            setProfileVersion((v) => v + 1);
             setLoading(false);
         });
 

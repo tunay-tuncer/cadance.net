@@ -46,6 +46,12 @@ export type NewFinanceInput = {
 
 const FINANCES_SUBCOLLECTION = "finances";
 
+// Only "Completed" transactions count toward realized cash flow & project received/spent totals
+export const isRealizedFinanceStatus = (status?: string): boolean => {
+    const normalized = (status || "Completed").trim().toLowerCase();
+    return normalized === "completed";
+};
+
 // Helper: Recalculate and synchronize project totalMoneyReceived and totalMoneySpent from finances
 export const syncProjectFinanceTotals = async (
     userId: string,
@@ -87,6 +93,8 @@ export const syncProjectFinanceTotals = async (
 
         snapFin.docs.forEach((docSnap) => {
             const data = docSnap.data();
+            if (!isRealizedFinanceStatus(data.status)) return;
+
             const matchesId = data.projectId && data.projectId === targetProjectId;
             const matchesName = data.explanation && data.explanation.trim().toLowerCase() === targetProjectName.trim().toLowerCase();
 
@@ -223,8 +231,14 @@ export const updateFinanceRecord = async (
     if (updates.summary !== undefined) {
         cleanUpdates.summary = Number(updates.summary);
     } else if (updates.income !== undefined || updates.expense !== undefined) {
-        const income = updates.income !== undefined ? Number(updates.income) || 0 : 0;
-        const expense = updates.expense !== undefined ? Number(updates.expense) || 0 : 0;
+        const income =
+            updates.income !== undefined
+                ? Number(updates.income) || 0
+                : Number(oldData?.income) || 0;
+        const expense =
+            updates.expense !== undefined
+                ? Number(updates.expense) || 0
+                : Number(oldData?.expense) || 0;
         cleanUpdates.summary = income - expense;
     }
 

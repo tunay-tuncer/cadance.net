@@ -215,7 +215,8 @@ export default function MailEditor({
                                             type="color"
                                             value={content.badgeColor || design.accentColor}
                                             onChange={(e) => handleContentField('badgeColor', e.target.value)}
-                                            style={{ width: '22px', height: '22px', border: 'none', background: 'transparent', cursor: 'pointer' }}
+                                            className={styles.colorSwatchInput}
+                                            aria-label="Etiket rengi seç"
                                         />
                                         <input
                                             type="text"

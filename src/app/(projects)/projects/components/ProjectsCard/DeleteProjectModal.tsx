@@ -128,7 +128,7 @@ export default function DeleteProjectModal({
                     </div>
 
                     <div className={styles.warningNotice}>
-                        <span>⚠️ This action cannot be undone. All tracked milestones and financial history will be permanently deleted.</span>
+                        <span>⚠️ This action cannot be undone. All project notes, tasks, saved proposals, and cost calculations will be permanently deleted. Existing entries in the Finances ledger will be preserved.</span>
                     </div>
                 </div>
 

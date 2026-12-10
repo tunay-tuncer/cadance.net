@@ -52,6 +52,32 @@ const InvoiceViewer = dynamic(() => import("../invoicePDF/InvoiceViewer"), {
     ),
 });
 
+const createBlankInvoiceData = (
+    project: ProjectItem | null,
+    nextIndex: number = 1
+): InvoiceData => ({
+    documentTitle: project?.name
+        ? `${project.name} Teklifi`
+        : "Mimari Tasarım ve Uygulama Teklifi",
+    invoiceNumber: `TEK-${new Date().getFullYear()}-${String(nextIndex).padStart(3, "0")}`,
+    issueDate: new Date().toISOString().split("T")[0],
+    clientName: "",
+    clientEmail: "",
+    clientAddress: "",
+    isBilled: Boolean(project?.isBilled),
+    showOnlyTotal: false,
+    items: [
+        {
+            id: "1",
+            itemNumber: "01",
+            title: "",
+            description: "",
+            price: "",
+        },
+    ],
+    notes: initialInvoiceData.notes,
+});
+
 export default function InvoiceBuilder() {
     const { user } = useAuth();
     const searchParams = useSearchParams();
@@ -66,12 +92,13 @@ export default function InvoiceBuilder() {
     // 2. Project Invoices (Proposals) State
     const [invoices, setInvoices] = useState<ProjectInvoiceRecord[]>([]);
     const [invoicesLoading, setInvoicesLoading] = useState<boolean>(false);
+    const [invoicesLoadedProjectId, setInvoicesLoadedProjectId] = useState<string>("");
     const [selectedInvoiceId, setSelectedInvoiceId] = useState<string | null>(null);
     const [activeProposalName, setActiveProposalName] = useState<string>("");
 
     // 3. Current Invoice Form State
-    const [invoiceData, setInvoiceData] = useState<InvoiceData>(initialInvoiceData);
-    const [debouncedData, setDebouncedData] = useState<InvoiceData>(initialInvoiceData);
+    const [invoiceData, setInvoiceData] = useState<InvoiceData>(() => createBlankInvoiceData(null, 1));
+    const [debouncedData, setDebouncedData] = useState<InvoiceData>(() => createBlankInvoiceData(null, 1));
 
     // 4. Save & Feedback Status
     const [hasUnsavedChanges, setHasUnsavedChanges] = useState<boolean>(false);
@@ -118,21 +145,31 @@ export default function InvoiceBuilder() {
     useEffect(() => {
         if (!user?.uid || !selectedProjectId) {
             setInvoices([]);
+            setInvoicesLoadedProjectId("");
             setSelectedInvoiceId(null);
+            setInvoicesLoading(false);
             return;
         }
 
+        let isActive = true;
+        setInvoices([]);
+        setInvoicesLoadedProjectId("");
         setInvoicesLoading(true);
         const unsubscribe = subscribeToProjectInvoices(
             user.uid,
             selectedProjectId,
             (fetchedInvoices) => {
+                if (!isActive) return;
                 setInvoices(fetchedInvoices);
+                setInvoicesLoadedProjectId(selectedProjectId);
                 setInvoicesLoading(false);
             }
         );
 
-        return () => unsubscribe();
+        return () => {
+            isActive = false;
+            unsubscribe();
+        };
     }, [user?.uid, selectedProjectId]);
 
     // Subscribe to Calculator items of the Selected Project (for import feature fallback)
@@ -142,15 +179,21 @@ export default function InvoiceBuilder() {
             return;
         }
 
+        let isActive = true;
+        setCalculatorWorkItems([]);
         const unsubscribe = subscribeToProjectWorkItems(
             user.uid,
             selectedProjectId,
             (items) => {
+                if (!isActive) return;
                 setCalculatorWorkItems(items);
             }
         );
 
-        return () => unsubscribe();
+        return () => {
+            isActive = false;
+            unsubscribe();
+        };
     }, [user?.uid, selectedProjectId]);
 
     // Subscribe to Multiple Calculations of the Selected Project
@@ -160,15 +203,21 @@ export default function InvoiceBuilder() {
             return;
         }
 
+        let isActive = true;
+        setCalculations([]);
         const unsubscribe = subscribeToProjectCalculations(
             user.uid,
             selectedProjectId,
             (fetchedCalcs) => {
+                if (!isActive) return;
                 setCalculations(fetchedCalcs);
             }
         );
 
-        return () => unsubscribe();
+        return () => {
+            isActive = false;
+            unsubscribe();
+        };
     }, [user?.uid, selectedProjectId]);
 
     // Currently selected project object
@@ -180,8 +229,30 @@ export default function InvoiceBuilder() {
     const previousProjectIdRef = useRef<string>("");
     const handledUrlInvoiceIdRef = useRef<string | null>(null);
 
+    // Clean up pending timeout on unmount
+    useEffect(() => {
+        return () => {
+            if (saveSuccessTimeoutRef.current) {
+                clearTimeout(saveSuccessTimeoutRef.current);
+            }
+        };
+    }, []);
+
+    // Warn before closing tab if there are unsaved proposal edits
+    useEffect(() => {
+        if (!hasUnsavedChanges) return;
+        const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+            e.preventDefault();
+            e.returnValue = "";
+        };
+        window.addEventListener("beforeunload", handleBeforeUnload);
+        return () => window.removeEventListener("beforeunload", handleBeforeUnload);
+    }, [hasUnsavedChanges]);
+
     useEffect(() => {
         if (!selectedProjectId) return;
+        // Wait until Firestore has delivered the snapshot for the currently selected project
+        if (invoicesLoadedProjectId !== selectedProjectId) return;
 
         // If a proposal was just moved/reassigned to this project, latch onto it
         if (pendingMovedInvoiceIdRef.current) {
@@ -219,7 +290,7 @@ export default function InvoiceBuilder() {
             }
         }
 
-        // When switching to a different project
+        // When switching to a different project (only once its snapshot has loaded)
         if (previousProjectIdRef.current !== selectedProjectId) {
             if (pendingMovedInvoiceIdRef.current) {
                 // Moving in progress; hold current form state until snapshot arrives
@@ -228,7 +299,6 @@ export default function InvoiceBuilder() {
 
             previousProjectIdRef.current = selectedProjectId;
 
-            // If project has saved proposals, we'll select the latest one once loaded
             if (invoices.length > 0) {
                 const latest = invoices[0];
                 setSelectedInvoiceId(latest.id);
@@ -237,20 +307,16 @@ export default function InvoiceBuilder() {
                     setInvoiceData(latest.data);
                 }
                 setHasUnsavedChanges(false);
-            } else if (selectedProject) {
-                // Initialize clean default invoice customized with project name
+            } else {
+                // Initialize clean blank invoice customized with project name (no sample client details)
                 setSelectedInvoiceId(null);
-                const defaultName = `${selectedProject.name} - Teklif 1`;
+                const defaultName = `${selectedProject?.name || "Proje"} - Teklif 1`;
                 setActiveProposalName(defaultName);
-                setInvoiceData({
-                    ...initialInvoiceData,
-                    documentTitle: `${selectedProject.name} Teklifi`,
-                    isBilled: Boolean(selectedProject.isBilled),
-                });
+                setInvoiceData(createBlankInvoiceData(selectedProject, 1));
                 setHasUnsavedChanges(false);
             }
         }
-    }, [selectedProjectId, invoices, selectedProject, urlInvoiceId]);
+    }, [selectedProjectId, invoicesLoadedProjectId, invoices, selectedProject, urlInvoiceId]);
 
     // Debounce PDF re-render so typing smoothly batches changes instead of rebuilding on every keystroke
     useEffect(() => {
@@ -263,11 +329,20 @@ export default function InvoiceBuilder() {
 
     const isPreviewPending = invoiceData !== debouncedData;
 
+    const confirmDiscardUnsaved = (): boolean => {
+        if (!hasUnsavedChanges) return true;
+        return window.confirm(
+            "Kaydedilmemiş değişiklikleriniz var. Devam ederseniz bu değişiklikler kaybolacak. Devam etmek istiyor musunuz?"
+        );
+    };
+
     // Project change handler
     const handleSelectProject = (projectId: string) => {
         if (projectId === selectedProjectId) return;
+        if (!confirmDiscardUnsaved()) return;
         setSelectedProjectId(projectId);
         setSelectedInvoiceId(null);
+        setHasUnsavedChanges(false);
     };
 
     // Form input change handlers
@@ -335,6 +410,8 @@ export default function InvoiceBuilder() {
 
     // 1. Select a Saved Proposal
     const handleSelectInvoice = (invoice: ProjectInvoiceRecord) => {
+        if (invoice.id === selectedInvoiceId) return;
+        if (!confirmDiscardUnsaved()) return;
         setSelectedInvoiceId(invoice.id);
         setActiveProposalName(invoice.name);
         if (invoice.data) {
@@ -344,27 +421,13 @@ export default function InvoiceBuilder() {
     };
 
     // 2. Start a New Blank Proposal under the current project
-    const handleNewBlank = () => {
+    const handleNewBlank = (skipUnsavedCheck: boolean = false) => {
+        if (!skipUnsavedCheck && !confirmDiscardUnsaved()) return;
         setSelectedInvoiceId(null);
         const nextIndex = invoices.length + 1;
         const newName = `${selectedProject?.name || "Proje"} - Teklif ${nextIndex}`;
         setActiveProposalName(newName);
-        setInvoiceData({
-            ...initialInvoiceData,
-            documentTitle: `${selectedProject?.name || ""} Teklifi`,
-            invoiceNumber: `TEK-${new Date().getFullYear()}-${String(nextIndex).padStart(3, "0")}`,
-            issueDate: new Date().toISOString().split("T")[0],
-            isBilled: Boolean(selectedProject?.isBilled),
-            items: [
-                {
-                    id: "1",
-                    itemNumber: "01",
-                    title: "",
-                    description: "",
-                    price: "",
-                },
-            ],
-        });
+        setInvoiceData(createBlankInvoiceData(selectedProject, nextIndex));
         setHasUnsavedChanges(false);
     };
 
@@ -466,7 +529,7 @@ export default function InvoiceBuilder() {
 
             // If the currently open proposal was deleted, reset to blank
             if (selectedInvoiceId === invoiceId) {
-                handleNewBlank();
+                handleNewBlank(true);
             }
         } catch (error) {
             console.error("Error deleting proposal:", error);
@@ -616,7 +679,7 @@ export default function InvoiceBuilder() {
                     setHasUnsavedChanges(true);
                 }}
                 onSelectInvoice={handleSelectInvoice}
-                onNewBlank={handleNewBlank}
+                onNewBlank={() => handleNewBlank(false)}
                 onSave={handleSave}
                 onSaveAsNew={handleSaveAsNew}
                 onDeleteInvoice={handleDeleteInvoice}

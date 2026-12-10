@@ -80,61 +80,47 @@ export const subscribeToProjectCalculations = (
     // Order by updatedAt desc; if index is not ready, catch and fallback to un-ordered query
     const q = query(calculationsRef, orderBy("updatedAt", "desc"));
 
-    return onSnapshot(
+    const mapSnapshotDocs = (docs: any[]): ProjectCalculationRecord[] =>
+        docs.map((docSnap) => {
+            const data = docSnap.data();
+            return {
+                id: docSnap.id,
+                projectId: data.projectId || projectId,
+                projectName: data.projectName,
+                name: data.name || "İsimsiz Hesap",
+                targetProfit: Number(data.targetProfit) || 0,
+                useGrossUp: Boolean(data.useGrossUp),
+                roundUpStep: Number(data.roundUpStep) || 0,
+                totalRawCost: Number(data.totalRawCost) || 0,
+                effectiveProfit: Number(data.effectiveProfit) || 0,
+                totalOfferedPrice: Number(data.totalOfferedPrice) || 0,
+                itemCount: Number(data.itemCount) || (Array.isArray(data.items) ? data.items.length : 0),
+                items: Array.isArray(data.items) ? data.items : [],
+                googleSheetFullId: data.googleSheetFullId || "",
+                googleSheetFullUrl: data.googleSheetFullUrl || "",
+                googleSheetClientId: data.googleSheetClientId || "",
+                googleSheetClientUrl: data.googleSheetClientUrl || "",
+                createdAt: data.createdAt,
+                updatedAt: data.updatedAt,
+            };
+        });
+
+    let isCancelled = false;
+    let activeUnsub: (() => void) | null = null;
+
+    activeUnsub = onSnapshot(
         q,
         (snapshot) => {
-            const records: ProjectCalculationRecord[] = snapshot.docs.map((docSnap) => {
-                const data = docSnap.data();
-                return {
-                    id: docSnap.id,
-                    projectId: data.projectId || projectId,
-                    projectName: data.projectName,
-                    name: data.name || "İsimsiz Hesap",
-                    targetProfit: Number(data.targetProfit) || 0,
-                    useGrossUp: Boolean(data.useGrossUp),
-                    roundUpStep: Number(data.roundUpStep) || 0,
-                    totalRawCost: Number(data.totalRawCost) || 0,
-                    effectiveProfit: Number(data.effectiveProfit) || 0,
-                    totalOfferedPrice: Number(data.totalOfferedPrice) || 0,
-                    itemCount: Number(data.itemCount) || (Array.isArray(data.items) ? data.items.length : 0),
-                    items: Array.isArray(data.items) ? data.items : [],
-                    googleSheetFullId: data.googleSheetFullId || "",
-                    googleSheetFullUrl: data.googleSheetFullUrl || "",
-                    googleSheetClientId: data.googleSheetClientId || "",
-                    googleSheetClientUrl: data.googleSheetClientUrl || "",
-                    createdAt: data.createdAt,
-                    updatedAt: data.updatedAt,
-                };
-            });
-            callback(records);
+            if (isCancelled) return;
+            callback(mapSnapshotDocs(snapshot.docs));
         },
         (error) => {
             console.warn("Index or query issue with ordered calculations, falling back to basic query:", error);
+            if (isCancelled) return;
             // Fallback to plain collection without orderBy
-            return onSnapshot(calculationsRef, (snapshot) => {
-                const records: ProjectCalculationRecord[] = snapshot.docs.map((docSnap) => {
-                    const data = docSnap.data();
-                    return {
-                        id: docSnap.id,
-                        projectId: data.projectId || projectId,
-                        projectName: data.projectName,
-                        name: data.name || "İsimsiz Hesap",
-                        targetProfit: Number(data.targetProfit) || 0,
-                        useGrossUp: Boolean(data.useGrossUp),
-                        roundUpStep: Number(data.roundUpStep) || 0,
-                        totalRawCost: Number(data.totalRawCost) || 0,
-                        effectiveProfit: Number(data.effectiveProfit) || 0,
-                        totalOfferedPrice: Number(data.totalOfferedPrice) || 0,
-                        itemCount: Number(data.itemCount) || (Array.isArray(data.items) ? data.items.length : 0),
-                        items: Array.isArray(data.items) ? data.items : [],
-                        googleSheetFullId: data.googleSheetFullId || "",
-                        googleSheetFullUrl: data.googleSheetFullUrl || "",
-                        googleSheetClientId: data.googleSheetClientId || "",
-                        googleSheetClientUrl: data.googleSheetClientUrl || "",
-                        createdAt: data.createdAt,
-                        updatedAt: data.updatedAt,
-                    };
-                });
+            activeUnsub = onSnapshot(calculationsRef, (snapshot) => {
+                if (isCancelled) return;
+                const records = mapSnapshotDocs(snapshot.docs);
                 // Sort in memory by updatedAt or createdAt desc
                 records.sort((a, b) => {
                     const timeA = a.updatedAt?.toMillis?.() || a.updatedAt?.seconds || 0;
@@ -145,6 +131,14 @@ export const subscribeToProjectCalculations = (
             });
         }
     );
+
+    return () => {
+        isCancelled = true;
+        if (activeUnsub) {
+            activeUnsub();
+            activeUnsub = null;
+        }
+    };
 };
 
 /**

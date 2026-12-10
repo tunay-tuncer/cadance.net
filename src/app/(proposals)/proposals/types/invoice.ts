@@ -47,6 +47,48 @@ export const initialInvoiceData: InvoiceData = {
     notes: "Teklif geçerlilik süresi 15 iş günüdür. Belirtilen tutarlar sözleşme imzalanmasını takiben geçerli olup, ödemeler aşama teslimlerinde tahsil edilir.",
 };
 
+// Parse Turkish or standard formatted numeric strings safely (e.g. "35.000", "35.000,50", "1.250.000", "35000.50")
+export const parseTurkishNumber = (raw: string | number | undefined | null): number => {
+    if (typeof raw === "number") return Number.isFinite(raw) ? raw : NaN;
+    if (!raw) return NaN;
+
+    const str = String(raw).trim();
+    const isNegative = str.startsWith("-");
+    let cleaned = str.replace(/[^\d.,]/g, "");
+    if (!cleaned) return NaN;
+
+    const hasDot = cleaned.includes(".");
+    const hasComma = cleaned.includes(",");
+
+    if (hasDot && hasComma) {
+        if (cleaned.lastIndexOf(",") > cleaned.lastIndexOf(".")) {
+            // TR format: 1.250.000,50
+            cleaned = cleaned.replace(/\./g, "").replace(",", ".");
+        } else {
+            // US format: 1,250,000.50
+            cleaned = cleaned.replace(/,/g, "");
+        }
+    } else if (hasComma) {
+        const commaParts = cleaned.split(",");
+        if (commaParts.length > 2) {
+            // Multiple commas -> thousands separators (e.g. 1,250,000)
+            cleaned = cleaned.replace(/,/g, "");
+        } else {
+            // Single comma -> Turkish decimal separator (e.g. 35,50)
+            cleaned = cleaned.replace(",", ".");
+        }
+    } else if (hasDot) {
+        const dotParts = cleaned.split(".");
+        if (dotParts.length > 2 || /^\d+\.\d{3}$/.test(cleaned)) {
+            // Multiple dots (1.250.000) or single dot with 3 trailing digits (35.000) -> thousands separator
+            cleaned = cleaned.replace(/\./g, "");
+        }
+    }
+
+    const parsed = parseFloat(isNegative ? `-${cleaned}` : cleaned);
+    return Number.isFinite(parsed) ? parsed : NaN;
+};
+
 // Helper to sum all item prices
 export const calculateTotal = (items: InvoiceItem[]): string => {
     let sum = 0;
@@ -54,20 +96,7 @@ export const calculateTotal = (items: InvoiceItem[]): string => {
 
     for (const item of items) {
         if (!item.price) continue;
-        let cleaned = item.price.replace(/[^\d.,]/g, "").trim();
-        if (!cleaned) continue;
-
-        if (cleaned.includes(".") && cleaned.includes(",")) {
-            if (cleaned.lastIndexOf(",") > cleaned.lastIndexOf(".")) {
-                cleaned = cleaned.replace(/\./g, "").replace(",", ".");
-            } else {
-                cleaned = cleaned.replace(/,/g, "");
-            }
-        } else if (cleaned.includes(",")) {
-            cleaned = cleaned.replace(",", ".");
-        }
-
-        const val = parseFloat(cleaned);
+        const val = parseTurkishNumber(item.price);
         if (!isNaN(val)) {
             sum += val;
             hasValidNumber = true;

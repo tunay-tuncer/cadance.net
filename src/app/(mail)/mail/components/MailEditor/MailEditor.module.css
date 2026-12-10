@@ -348,3 +348,32 @@
         transform: translateY(0);
     }
 }
+
+.colorSwatchInput {
+    -webkit-appearance: none;
+    -moz-appearance: none;
+    appearance: none;
+    width: 22px;
+    height: 22px;
+    flex-shrink: 0;
+    padding: 0;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    cursor: pointer;
+    overflow: hidden;
+}
+
+.colorSwatchInput::-webkit-color-swatch-wrapper {
+    padding: 0;
+}
+
+.colorSwatchInput::-webkit-color-swatch {
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    border-radius: 6px;
+}
+
+.colorSwatchInput::-moz-color-swatch {
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    border-radius: 6px;
+}

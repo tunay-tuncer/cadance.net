@@ -65,52 +65,58 @@ export const subscribeToProjectInvoices = (
     );
     const q = query(invoicesRef, orderBy("updatedAt", "desc"));
 
-    return onSnapshot(
+    const mapSnapshotDocs = (docs: any[]): ProjectInvoiceRecord[] =>
+        docs.map((docSnap) => {
+            const data = docSnap.data();
+            return {
+                id: docSnap.id,
+                projectId: projectId,
+                projectName: data.projectName || "",
+                name: data.name || "İsimsiz Teklif",
+                invoiceNumber: data.invoiceNumber || "",
+                totalAmount: data.totalAmount || "0,00",
+                itemCount: typeof data.itemCount === "number" ? data.itemCount : (data.data?.items?.length || 0),
+                isBilled: Boolean(data.isBilled ?? data.data?.isBilled),
+                data: data.data as InvoiceData,
+                createdAt: data.createdAt,
+                updatedAt: data.updatedAt,
+            };
+        });
+
+    let isCancelled = false;
+    let activeUnsub: (() => void) | null = null;
+
+    activeUnsub = onSnapshot(
         q,
         (snapshot) => {
-            const invoices: ProjectInvoiceRecord[] = snapshot.docs.map((docSnap) => {
-                const data = docSnap.data();
-                return {
-                    id: docSnap.id,
-                    projectId: projectId,
-                    projectName: data.projectName || "",
-                    name: data.name || "İsimsiz Teklif",
-                    invoiceNumber: data.invoiceNumber || "",
-                    totalAmount: data.totalAmount || "0,00",
-                    itemCount: typeof data.itemCount === "number" ? data.itemCount : (data.data?.items?.length || 0),
-                    isBilled: Boolean(data.isBilled ?? data.data?.isBilled),
-                    data: data.data as InvoiceData,
-                    createdAt: data.createdAt,
-                    updatedAt: data.updatedAt,
-                };
-            });
-            callback(invoices);
+            if (isCancelled) return;
+            callback(mapSnapshotDocs(snapshot.docs));
         },
         (error) => {
             console.error("Error subscribing to project invoices:", error);
+            if (isCancelled) return;
             // Fallback without orderBy in case index is creating
             const fallbackQ = collection(db, "users", userId, "projects", projectId, INVOICES_SUBCOLLECTION);
-            onSnapshot(fallbackQ, (fallbackSnap) => {
-                const invoices: ProjectInvoiceRecord[] = fallbackSnap.docs.map((docSnap) => {
-                    const data = docSnap.data();
-                    return {
-                        id: docSnap.id,
-                        projectId: projectId,
-                        projectName: data.projectName || "",
-                        name: data.name || "İsimsiz Teklif",
-                        invoiceNumber: data.invoiceNumber || "",
-                        totalAmount: data.totalAmount || "0,00",
-                        itemCount: typeof data.itemCount === "number" ? data.itemCount : (data.data?.items?.length || 0),
-                        isBilled: Boolean(data.isBilled ?? data.data?.isBilled),
-                        data: data.data as InvoiceData,
-                        createdAt: data.createdAt,
-                        updatedAt: data.updatedAt,
-                    };
+            activeUnsub = onSnapshot(fallbackQ, (fallbackSnap) => {
+                if (isCancelled) return;
+                const invoices = mapSnapshotDocs(fallbackSnap.docs);
+                invoices.sort((a, b) => {
+                    const timeA = a.updatedAt?.toMillis?.() || a.updatedAt?.seconds || 0;
+                    const timeB = b.updatedAt?.toMillis?.() || b.updatedAt?.seconds || 0;
+                    return timeB - timeA;
                 });
                 callback(invoices);
             });
         }
     );
+
+    return () => {
+        isCancelled = true;
+        if (activeUnsub) {
+            activeUnsub();
+            activeUnsub = null;
+        }
+    };
 };
 
 /**

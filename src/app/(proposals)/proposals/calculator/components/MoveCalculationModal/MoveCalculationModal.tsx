@@ -11,6 +11,7 @@ import {
     TbBuilding,
 } from "react-icons/tb";
 import { ProjectItem } from "@/lib/fireabase/projectService";
+import CustomSelect from "@/components/ui/CustomSelect/CustomSelect";
 import styles from "./MoveCalculationModal.module.css";
 
 interface MoveCalculationModalProps {
@@ -153,21 +154,22 @@ export default function MoveCalculationModal({
                                     <TbBuilding size={16} />
                                     Hedef Proje Seçin
                                 </label>
-                                <div className={styles.selectWrapper}>
-                                    <select
-                                        id="calcTargetProjectSelect"
-                                        value={targetProjectId}
-                                        onChange={(e) => setTargetProjectId(e.target.value)}
-                                        className={styles.selectInput}
-                                        disabled={isSaving}
-                                    >
-                                        {availableProjects.map((p) => (
-                                            <option key={p.id} value={p.id}>
-                                                {p.name} {p.type ? `(${p.type})` : ""}
-                                            </option>
-                                        ))}
-                                    </select>
-                                </div>
+                                <CustomSelect
+                                    id="calcTargetProjectSelect"
+                                    ariaLabel="Hedef proje seçin"
+                                    value={targetProjectId}
+                                    onChange={setTargetProjectId}
+                                    options={availableProjects.map((p) => ({
+                                        value: p.id,
+                                        label: p.name,
+                                        badge: p.type || undefined,
+                                        subtext: p.isBilled ? "Faturalı (+%25 Vergi)" : "Faturasız (%0 Vergi)",
+                                    }))}
+                                    placeholder="Hedef proje seçin..."
+                                    icon={<TbBuilding size={15} />}
+                                    disabled={isSaving}
+                                    menuMinWidth={260}
+                                />
                                 <span className={styles.fieldHint}>
                                     Tüm iş kalemleri, birim maliyetleri, faturalandırılabilirlik durumları ve kâr hedefleri eksiksiz taşınacaktır.
                                 </span>

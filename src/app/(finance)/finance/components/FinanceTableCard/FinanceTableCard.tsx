@@ -21,11 +21,13 @@ import { TbPlusMinus } from "react-icons/tb";
 import {
     FinanceItem,
     NewFinanceInput,
+    isRealizedFinanceStatus,
     subscribeToUserFinanceRecords,
     addFinanceRecordToUser,
     updateFinanceRecord,
     deleteFinanceRecord,
 } from "@/lib/fireabase/financeService";
+import { ProjectItem, subscribeToUserProjects } from "@/lib/fireabase/projectService";
 import styles from "./FinanceTableCard.module.css";
 import { IconType } from "react-icons";
 
@@ -37,9 +39,9 @@ interface TableHeader {
 
 const TABLE_HEADERS: TableHeader[] = [
     { id: "date", label: "Date", icon: MdCalendarToday },
-    { id: "transactionType", label: "Transactıon Type", icon: MdTune },
-    { id: "catagory", label: "Catagory", icon: MdOutlineFolder },
-    { id: "explanation", label: "Explanatıon", icon: MdOutlineTextSnippet },
+    { id: "transactionType", label: "Transaction Type", icon: MdTune },
+    { id: "catagory", label: "Category", icon: MdOutlineFolder },
+    { id: "explanation", label: "Explanation", icon: MdOutlineTextSnippet },
     { id: "income", label: "Income", icon: MdOutlineAttachMoney },
     { id: "expense", label: "Expense", icon: MdMoneyOff },
     { id: "paymentMethod", label: "Payment Method", icon: MdCreditCard },
@@ -55,6 +57,7 @@ const formatCurrency = (amount: number): string => {
 const FinanceTableCard = () => {
     const { user } = useAuth();
     const [records, setRecords] = useState<FinanceItem[]>([]);
+    const [projects, setProjects] = useState<ProjectItem[]>([]);
     const [loading, setLoading] = useState<boolean>(Boolean(user?.uid));
     const [isAddingRow, setIsAddingRow] = useState<boolean>(false);
     const [sortType, setSortType] = useState<string>("dateUp");
@@ -64,20 +67,28 @@ const FinanceTableCard = () => {
         value: "",
     });
 
-    // Real-time Firestore subscription
+    // Real-time Firestore subscriptions (single shared projects listener for all rows)
     useEffect(() => {
         if (!user?.uid) {
             setRecords([]);
+            setProjects([]);
             setLoading(false);
             return;
         }
 
-        const unsubscribe = subscribeToUserFinanceRecords(user.uid, (fetched) => {
+        const unsubFinances = subscribeToUserFinanceRecords(user.uid, (fetched) => {
             setRecords(fetched);
             setLoading(false);
         });
 
-        return () => unsubscribe();
+        const unsubProjects = subscribeToUserProjects(user.uid, (fetchedProjects) => {
+            setProjects(fetchedProjects);
+        });
+
+        return () => {
+            unsubFinances();
+            unsubProjects();
+        };
     }, [user?.uid]);
 
     // 1. Filter records based on user-defined 3-step criteria
@@ -90,9 +101,15 @@ const FinanceTableCard = () => {
         return sortFinanceRecords(filteredRecords, sortType);
     }, [filteredRecords, sortType]);
 
-    // Financial calculations (reflects filtered subset for live financial insights)
-    const totalIncome = filteredRecords.reduce((sum, r) => sum + (Number(r.income) || 0), 0);
-    const totalExpense = filteredRecords.reduce((sum, r) => sum + (Number(r.expense) || 0), 0);
+    // Financial calculations (exclude Pending/Cancelled unless user explicitly filters by status)
+    const isFilteringByStatus = Boolean(
+        filterCriteria.field === "status" && filterCriteria.operator && filterCriteria.value !== ""
+    );
+    const recordsForTotals = isFilteringByStatus
+        ? filteredRecords
+        : filteredRecords.filter((r) => isRealizedFinanceStatus(r.status));
+    const totalIncome = recordsForTotals.reduce((sum, r) => sum + (Number(r.income) || 0), 0);
+    const totalExpense = recordsForTotals.reduce((sum, r) => sum + (Number(r.expense) || 0), 0);
     const netBalance = totalIncome - totalExpense;
 
     const isFilterActive = Boolean(
@@ -196,7 +213,14 @@ const FinanceTableCard = () => {
                 />
 
                 {/* FINANCIAL METRICS CHIPS */}
-                <div className={styles.metricsGroup}>
+                <div
+                    className={styles.metricsGroup}
+                    title={
+                        isFilteringByStatus
+                            ? "Totals for filtered status"
+                            : "Completed transactions only (Pending & Cancelled excluded)"
+                    }
+                >
                     <div className={styles.metricChip}>
                         <span className={styles.metricLabel}>Income:</span>
                         <span className={styles.metricIncome}>+{formatCurrency(totalIncome)}</span>
@@ -246,6 +270,7 @@ const FinanceTableCard = () => {
                         {isAddingRow && (
                             <TableRow
                                 isNew={true}
+                                projects={projects}
                                 onSaveNew={handleSaveNewRecord}
                                 onCancelNew={() => setIsAddingRow(false)}
                             />
@@ -256,6 +281,7 @@ const FinanceTableCard = () => {
                             <TableRow
                                 key={item.id}
                                 item={item}
+                                projects={projects}
                                 isEditingExternal={editingRecordId === item.id}
                                 onUpdate={handleUpdateRecord}
                                 onDelete={handleDeleteRecord}

@@ -299,6 +299,19 @@
     white-space: nowrap;
 }
 
+/* CUSTOM SELECT BOXES IN FILTER & SORT TOOLBAR */
+.filterCustomSelectBox {
+    min-width: 138px;
+    max-width: 185px;
+    flex-shrink: 0;
+}
+
+.sortCustomSelectBox {
+    min-width: 165px;
+    max-width: 210px;
+    flex-shrink: 0;
+}
+
 /* CUSTOM SORT SELECT WRAPPER */
 .sortSelectWrapper {
     position: relative;
