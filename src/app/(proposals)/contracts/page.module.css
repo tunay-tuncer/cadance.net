@@ -7,6 +7,13 @@
     box-sizing: border-box;
 }
 
+@media (max-width: 1024px) {
+    .pageContainer {
+        height: auto;
+        min-height: auto;
+    }
+}
+
 .loading {
     color: #8a8989;
     font-size: 0.9rem;

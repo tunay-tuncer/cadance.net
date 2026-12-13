@@ -18,8 +18,8 @@ const TodoAddTodayButton = ({ id, onClick }: TodoAddTodayButtonProps) => {
         <MdCalendarToday
             className={styles.addTodayButton}
             onClick={handleClick}
-            title="Move to today"
-            aria-label="Move to today"
+            title="Bugüne taşı"
+            aria-label="Bugüne taşı"
         />
     );
 };

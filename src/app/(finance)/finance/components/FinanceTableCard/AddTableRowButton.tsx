@@ -15,9 +15,9 @@ const AddTableRowButton = ({ onClick, isAddingRow }: AddTableRowButtonProps) => 
     }
 
     return (
-        <button className={styles.addTableRowButton} title="Add table row" onClick={handleAddTableRowClick}>
+        <button className={styles.addTableRowButton} title="Yeni satır ekle" onClick={handleAddTableRowClick}>
             <MdAdd className={styles.addTableRowIcon} />
-            <span>{isAddingRow ? "Adding..." : "Add table row"}</span>
+            <span>{isAddingRow ? "Ekleniyor..." : "Yeni satır ekle"}</span>
         </button>
     )
 }

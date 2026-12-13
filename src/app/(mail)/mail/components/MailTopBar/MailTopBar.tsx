@@ -184,7 +184,15 @@ export default function MailTopBar({
                                                 <div className={styles.itemHeader}>
                                                     <span className={styles.itemTitle}>{proj.name}</span>
                                                     {proj.type && (
-                                                        <span className={styles.itemBadge}>{proj.type}</span>
+                                                        <span className={styles.itemBadge}>
+                                                            {proj.type === 'Renovation'
+                                                                ? 'Tadilat'
+                                                                : proj.type === 'Drawing'
+                                                                    ? 'Çizim'
+                                                                    : proj.type === 'Modelling'
+                                                                        ? 'Modelleme'
+                                                                        : proj.type}
+                                                        </span>
                                                     )}
                                                 </div>
                                                 <span className={styles.itemDesc}>

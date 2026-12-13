@@ -225,6 +225,12 @@
     color: #a1a1aa;
 }
 
+.importStack {
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+}
+
 .importRow {
     display: flex;
     gap: 0.5rem;
@@ -694,4 +700,53 @@
     color: #fca5a5;
     font-size: 0.76rem;
     font-weight: 600;
+}
+
+@media (max-width: 1024px) {
+    .formCard {
+        height: auto;
+        overflow: visible;
+    }
+
+    .formBody {
+        overflow-y: visible;
+    }
+}
+
+@media (max-width: 768px) {
+    .headerArea {
+        padding: 0.9rem 1rem;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+    }
+
+    .formBody {
+        padding: 1rem;
+        gap: 1.2rem;
+    }
+
+    .importCard {
+        padding: 0.75rem 0.85rem;
+    }
+
+    .importRow {
+        flex-direction: column;
+    }
+
+    .importBtn {
+        width: 100%;
+        padding: 0.55rem 0.9rem;
+    }
+
+    .itemCard,
+    .installmentRowCard {
+        padding: 0.75rem;
+    }
+
+    .percentSummaryValid,
+    .percentSummaryInvalid {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 0.25rem;
+    }
 }

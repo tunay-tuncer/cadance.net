@@ -7,6 +7,7 @@ import TodoToggleButton from "./TodoToggleButton";
 import { useAuth } from "@/context/AuthContext";
 import { useProjectContext } from "@/context/ProjectContext";
 import { format, parseISO, isSameDay } from "date-fns";
+import { tr } from "date-fns/locale";
 import {
     TodoItem,
     subscribeToUserTodos,
@@ -98,9 +99,9 @@ const TodoCard = () => {
         try {
             const parsed = parseISO(selectedDate);
             if (isSameDay(parsed, new Date())) {
-                return "Today";
+                return "Bugün";
             }
-            return format(parsed, "EEE, MMM d");
+            return format(parsed, "d MMM, EEE", { locale: tr });
         } catch {
             return selectedDate;
         }
@@ -110,20 +111,20 @@ const TodoCard = () => {
         <BaseCard className={styles.todoCardContainer}>
             <div className={styles.headerArea}>
                 <div className={styles.titleWrapper}>
-                    <h3 className={styles.sectionTitle}>My Tasks</h3>
+                    <h3 className={styles.sectionTitle}>Görevlerim</h3>
                     {formattedDateLabel && (
                         <span className={styles.dateLabel}>{formattedDateLabel}</span>
                     )}
                 </div>
                 <span className={styles.taskCounter}>
-                    {loading ? "..." : `${unfinishedTodos.length} remaining`}
+                    {loading ? "..." : `${unfinishedTodos.length} kaldı`}
                 </span>
             </div>
 
             <div className={styles.inputContainer}>
                 <input
                     type="text"
-                    placeholder={user ? "Add a new personal task..." : "Please log in to add tasks"}
+                    placeholder={user ? "Yeni görev ekle..." : "Görev eklemek için giriş yapın"}
                     className={styles.todoInput}
                     value={newTaskText}
                     onChange={(e) => setNewTaskText(e.target.value)}
@@ -135,7 +136,7 @@ const TodoCard = () => {
             <div className={styles.listContainer}>
                 {/* Unfinished Tasks */}
                 <div className={styles.unfinishedTodoContainer}>
-                    <span className={styles.groupLabel}>To Do</span>
+                    <span className={styles.groupLabel}>Yapılacaklar</span>
                     <ul className={styles.todoList}>
                         {unfinishedTodos.map((item) => (
                             <li
@@ -169,7 +170,7 @@ const TodoCard = () => {
                 {/* Finished Tasks */}
                 {finishedTodos.length > 0 && (
                     <div className={styles.finishedTodoContainer}>
-                        <span className={styles.groupLabel}>Completed</span>
+                        <span className={styles.groupLabel}>Tamamlananlar</span>
                         <ul className={styles.todoList}>
                             {finishedTodos.map((item) => (
                                 <li
@@ -206,7 +207,7 @@ const TodoCard = () => {
                 {/* Empty State */}
                 {unfinishedTodos.length === 0 && finishedTodos.length === 0 && !loading && (
                     <div className={styles.emptyState}>
-                        <p>No tasks scheduled for this day.</p>
+                        <p>Bu gün için planlanmış görev yok.</p>
                     </div>
                 )}
             </div>

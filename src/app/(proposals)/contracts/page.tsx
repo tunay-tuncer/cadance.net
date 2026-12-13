@@ -6,7 +6,7 @@ import styles from "./page.module.css";
 export const metadata: Metadata = {
   title: "Sözleşmeler | Cadance",
   description:
-    "Cadance Dashboard Anahtar Teslim Tadilat ve Dekorasyon Sözleşmesi Oluşturucu",
+    "Cadance Panel Anahtar Teslim Tadilat ve Uygulama Sözleşmesi Oluşturucu",
 };
 
 export default function ContractsPage() {

@@ -74,16 +74,16 @@ const GoalsCard = () => {
         <BaseCard className={styles.goalsCardContainer}>
 
             <div className={styles.headerArea}>
-                <h3 className={styles.sectionTitle}>Goals</h3>
+                <h3 className={styles.sectionTitle}>Hedefler</h3>
                 <span className={styles.goalCounter}>
-                    {loading ? "..." : `${unFinishedGoals.length} remaining`}
+                    {loading ? "..." : `${unFinishedGoals.length} kaldı`}
                 </span>
             </div>
 
             <div className={styles.inputContainer}>
                 <input
                     type="text"
-                    placeholder="Add a new personal task..."
+                    placeholder="Yeni hedef ekle..."
                     className={styles.goalInput}
                     value={newGoalText}
                     onChange={(e) => setNewGoalText(e.target.value)}
@@ -95,7 +95,7 @@ const GoalsCard = () => {
             <div className={styles.listContainer}>
                 {/* Unfinished Tasks */}
                 <div className={styles.unfinishedGoalContainer}>
-                    <span className={styles.groupLabel}>GOALS</span>
+                    <span className={styles.groupLabel}>HEDEFLER</span>
                     <ul className={styles.goalList}>
                         {unFinishedGoals.map((item) => (
                             <li
@@ -118,7 +118,7 @@ const GoalsCard = () => {
                 {/* Finished Tasks */}
                 {finishedGoals.length > 0 && (
                     <div className={styles.finishedTodoContainer}>
-                        <span className={styles.groupLabel}>Completed</span>
+                        <span className={styles.groupLabel}>Tamamlananlar</span>
                         <ul className={styles.goalList}>
                             {finishedGoals.map((item) => (
                                 <li

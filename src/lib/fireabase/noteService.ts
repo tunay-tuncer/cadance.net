@@ -33,11 +33,11 @@ export const subscribeToUserNotes = (
     return onSnapshot(q, (snapshot) => {
         const notes: NoteItem[] = snapshot.docs.map((docSnap) => {
             const data = docSnap.data();
-            let formattedDate = "Just now";
+            let formattedDate = "Az önce";
 
             if (data.createdAt?.toDate) {
                 const date = data.createdAt.toDate();
-                formattedDate = date.toLocaleDateString("en-US", {
+                formattedDate = date.toLocaleDateString("tr-TR", {
                     month: "short",
                     day: "numeric",
                 });

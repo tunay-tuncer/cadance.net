@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { format, parseISO } from "date-fns";
+import { tr } from "date-fns/locale";
 import {
     MdCheckCircle,
     MdRadioButtonUnchecked,
@@ -64,9 +65,9 @@ const ProjectItemCard: React.FC<ProjectItemCardProps> = ({
 
     // Format start date safely
     const formattedStartDate = (() => {
-        if (!project.startDate) return "No date";
+        if (!project.startDate) return "Tarih yok";
         try {
-            return format(parseISO(project.startDate), "MMM d, yyyy");
+            return format(parseISO(project.startDate), "d MMM yyyy", { locale: tr });
         } catch {
             return project.startDate;
         }
@@ -119,8 +120,8 @@ const ProjectItemCard: React.FC<ProjectItemCardProps> = ({
                             e.stopPropagation();
                             onToggleComplete(project.id, project.isComplete);
                         }}
-                        title={project.isComplete ? "Mark as active" : "Mark as complete"}
-                        aria-label="Toggle complete"
+                        title={project.isComplete ? "Aktif olarak işaretle" : "Tamamlandı olarak işaretle"}
+                        aria-label="Tamamlanma durumunu değiştir"
                     >
                         {project.isComplete ? (
                             <MdCheckCircle className={`${styles.statusIcon} ${styles.statusCompleted}`} />
@@ -141,14 +142,14 @@ const ProjectItemCard: React.FC<ProjectItemCardProps> = ({
                                     backgroundColor: typeConfig.bg,
                                     borderColor: typeConfig.border,
                                 }}
-                                title={`Type: ${typeConfig.label}`}
+                                title={`Tür: ${typeConfig.label}`}
                             >
                                 <span className={styles.typeBadgeIcon}>{typeConfig.icon}</span>
                                 <span>{typeConfig.label}</span>
                             </span>
                         </div>
                         <span className={styles.startDateBadge}>
-                            Start: {formattedStartDate}
+                            Başlangıç: {formattedStartDate}
                         </span>
                     </div>
                 </div>
@@ -157,10 +158,10 @@ const ProjectItemCard: React.FC<ProjectItemCardProps> = ({
                     {/* Percentage completion text based on payment received after invoice cutoff */}
                     <div className={styles.percentageWrapper}>
                         <span className={styles.percentageText}>
-                            {completionPercentage}%
+                            %{completionPercentage}
                         </span>
                         <span className={styles.percentageSubtext}>
-                            {project.isBilled ? "net paid" : "paid"}
+                            {project.isBilled ? "net tahsilat" : "tahsil edildi"}
                         </span>
                     </div>
 
@@ -169,8 +170,8 @@ const ProjectItemCard: React.FC<ProjectItemCardProps> = ({
                             type="button"
                             className={styles.editButton}
                             onClick={handleToggleEdit}
-                            title="Edit project"
-                            aria-label="Edit project"
+                            title="Projeyi düzenle"
+                            aria-label="Projeyi düzenle"
                         >
                             <MdEdit />
                         </button>
@@ -182,8 +183,8 @@ const ProjectItemCard: React.FC<ProjectItemCardProps> = ({
                                 e.stopPropagation();
                                 onDelete(project.id);
                             }}
-                            title="Delete project"
-                            aria-label="Delete project"
+                            title="Projeyi sil"
+                            aria-label="Projeyi sil"
                         >
                             <MdDelete />
                         </button>
@@ -210,15 +211,15 @@ const ProjectItemCard: React.FC<ProjectItemCardProps> = ({
                 >
                     <div className={styles.editFieldsGrid}>
                         <div className={styles.editField}>
-                            <label className={styles.editLabel}>Project Type</label>
+                            <label className={styles.editLabel}>Proje Türü</label>
                             <ProjectTypeDropdown value={editType} onChange={setEditType} />
                         </div>
                         <div className={styles.editField}>
-                            <label className={styles.editLabel}>Start Date</label>
+                            <label className={styles.editLabel}>Başlangıç Tarihi</label>
                             <CustomDatePicker value={editStartDate} onChange={setEditStartDate} />
                         </div>
                         <div className={styles.editField}>
-                            <label className={styles.editLabel}>Agreed (₺)</label>
+                            <label className={styles.editLabel}>Anlaşılan (₺)</label>
                             <div className={styles.currencyInputWrapper}>
                                 <span className={styles.currencySymbol}>₺</span>
                                 <input
@@ -236,14 +237,14 @@ const ProjectItemCard: React.FC<ProjectItemCardProps> = ({
                             className={styles.saveEditBtn}
                             onClick={handleSaveEdit}
                         >
-                            <MdCheck /> Save
+                            <MdCheck /> Kaydet
                         </button>
                         <button
                             type="button"
                             className={styles.cancelEditBtn}
                             onClick={handleCancelEdit}
                         >
-                            <MdClose /> Cancel
+                            <MdClose /> İptal
                         </button>
                     </div>
                 </div>
@@ -252,12 +253,12 @@ const ProjectItemCard: React.FC<ProjectItemCardProps> = ({
             {/* FINANCIAL STATS GRID: agreed payment, total received, [billed amount if billed], total spent, total profit, isBilled */}
             <div className={styles.financialStatsGrid}>
                 <div className={styles.statBox}>
-                    <span className={styles.statLabel}>Agreed</span>
+                    <span className={styles.statLabel}>Anlaşılan</span>
                     <span className={styles.statValue}>{formatCurrency(project.agreedPayment)}</span>
                 </div>
 
                 <div className={styles.statBox}>
-                    <span className={styles.statLabel}>Received</span>
+                    <span className={styles.statLabel}>Alınan</span>
                     <span className={`${styles.statValue} ${styles.statReceived}`}>
                         {formatCurrency(project.totalMoneyReceived)}
                     </span>
@@ -266,7 +267,7 @@ const ProjectItemCard: React.FC<ProjectItemCardProps> = ({
                 {/* Additional space if project is billed: billed amount = received * 0.2 */}
                 {project.isBilled && (
                     <div className={`${styles.statBox} ${styles.billedAmountBox}`}>
-                        <span className={styles.statLabel}>Billed (20%)</span>
+                        <span className={styles.statLabel}>Fatura (%20)</span>
                         <span className={`${styles.statValue} ${styles.statBilledCut}`}>
                             -{formatCurrency(billedAmount)}
                         </span>
@@ -274,14 +275,14 @@ const ProjectItemCard: React.FC<ProjectItemCardProps> = ({
                 )}
 
                 <div className={styles.statBox}>
-                    <span className={styles.statLabel}>Spent</span>
+                    <span className={styles.statLabel}>Harcanan</span>
                     <span className={`${styles.statValue} ${styles.statSpent}`}>
                         {formatCurrency(project.totalMoneySpent)}
                     </span>
                 </div>
 
                 <div className={styles.statBox}>
-                    <span className={styles.statLabel}>Total Profit</span>
+                    <span className={styles.statLabel}>Toplam Kâr</span>
                     <span
                         className={`${styles.statValue} ${isProfitable ? styles.profitPositive : styles.profitNegative
                             }`}
@@ -292,7 +293,7 @@ const ProjectItemCard: React.FC<ProjectItemCardProps> = ({
                 </div>
 
                 <div className={styles.statBox}>
-                    <span className={styles.statLabel}>Billing</span>
+                    <span className={styles.statLabel}>Fatura</span>
                     <button
                         type="button"
                         onClick={(e) => {
@@ -302,9 +303,9 @@ const ProjectItemCard: React.FC<ProjectItemCardProps> = ({
                         }}
                         className={`${styles.billedBadge} ${project.isBilled ? styles.isBilledTrue : styles.isBilledFalse
                             }`}
-                        title="Click to toggle billing status"
+                        title="Fatura durumunu değiştirmek için tıklayın"
                     >
-                        {project.isBilled ? "Billed" : "Not Billed"}
+                        {project.isBilled ? "Faturalı" : "Faturasız"}
                     </button>
                 </div>
             </div>

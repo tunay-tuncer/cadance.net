@@ -16,7 +16,10 @@ import {
   subscribeToUserProjects,
 } from "@/lib/fireabase/projectService";
 import {
-  AggregatedProposalOption,
+  ProjectInvoiceRecord,
+  subscribeToProjectInvoices,
+} from "@/lib/fireabase/projectInvoiceService";
+import {
   SavedContractRecord,
   addUserContract,
   deleteUserContract,
@@ -75,9 +78,14 @@ export default function ContractBuilder() {
   const urlCalculationId = searchParams.get("calculationId");
   const urlContractId = searchParams.get("contractId");
 
-  // Projects & Proposals (for import)
+  // Projects & Project-scoped Proposals (for 2-step Project -> Proposal import)
   const [projects, setProjects] = useState<ProjectItem[]>([]);
-  const [proposals, setProposals] = useState<AggregatedProposalOption[]>([]);
+  const [projectsLoadedUid, setProjectsLoadedUid] = useState<string>("");
+  const [selectedImportProjectId, setSelectedImportProjectId] =
+    useState<string>("");
+  const [projectProposals, setProjectProposals] = useState<
+    ProjectInvoiceRecord[]
+  >([]);
   const [proposalsLoadedKey, setProposalsLoadedKey] = useState<string>("");
 
   // Saved Contracts (Firestore users/{uid}/contracts)
@@ -92,16 +100,34 @@ export default function ContractBuilder() {
     () => (userUid ? projects : []),
     [userUid, projects]
   );
-  const proposalsFetchKey = useMemo(
+  const projectsLoading = Boolean(userUid && projectsLoadedUid !== userUid);
+
+  const effectiveImportProjectId = useMemo(() => {
+    if (
+      selectedImportProjectId &&
+      activeProjects.some((p) => p.id === selectedImportProjectId)
+    ) {
+      return selectedImportProjectId;
+    }
+    if (
+      urlProjectId &&
+      activeProjects.some((p) => p.id === urlProjectId)
+    ) {
+      return urlProjectId;
+    }
+    return "";
+  }, [selectedImportProjectId, urlProjectId, activeProjects]);
+
+  const proposalsFetchKey =
+    userUid && effectiveImportProjectId
+      ? `${userUid}:${effectiveImportProjectId}`
+      : "";
+  const activeProjectProposals = useMemo(
     () =>
-      userUid && activeProjects.length > 0
-        ? `${userUid}:${activeProjects.map((p) => p.id).join(",")}`
-        : "",
-    [userUid, activeProjects]
-  );
-  const activeProposals = useMemo(
-    () => (proposalsFetchKey ? proposals : []),
-    [proposalsFetchKey, proposals]
+      proposalsFetchKey && proposalsLoadedKey === proposalsFetchKey
+        ? projectProposals
+        : [],
+    [proposalsFetchKey, proposalsLoadedKey, projectProposals]
   );
   const proposalsLoading = Boolean(
     proposalsFetchKey && proposalsLoadedKey !== proposalsFetchKey
@@ -170,46 +196,48 @@ export default function ContractBuilder() {
 
   // 1. Subscribe to user's projects
   useEffect(() => {
-    if (!user?.uid) return;
-    const unsub = subscribeToUserProjects(user.uid, (fetched) => {
+    if (!userUid) return;
+    const unsub = subscribeToUserProjects(userUid, (fetched) => {
       setProjects(fetched);
+      setProjectsLoadedUid(userUid);
     });
     return () => unsub();
-  }, [user?.uid]);
+  }, [userUid]);
 
-  // 2. Fetch all saved proposals across user's projects
+  // 2. Subscribe ONLY to the selected project's saved proposals
   useEffect(() => {
-    if (!user?.uid || !proposalsFetchKey) return;
-    let cancelled = false;
-    fetchAllUserProposals(user.uid, activeProjects)
-      .then((list) => {
-        if (!cancelled) {
-          setProposals(list);
-          setProposalsLoadedKey(proposalsFetchKey);
-        }
-      })
-      .catch(() => {
-        if (!cancelled) setProposalsLoadedKey(proposalsFetchKey);
-      });
+    if (!userUid || !effectiveImportProjectId) return;
+    const key = `${userUid}:${effectiveImportProjectId}`;
+    let active = true;
+    const unsub = subscribeToProjectInvoices(
+      userUid,
+      effectiveImportProjectId,
+      (fetchedInvoices) => {
+        if (!active) return;
+        setProjectProposals(fetchedInvoices);
+        setProposalsLoadedKey(key);
+      }
+    );
     return () => {
-      cancelled = true;
+      active = false;
+      unsub();
     };
-  }, [user?.uid, proposalsFetchKey, activeProjects]);
+  }, [userUid, effectiveImportProjectId]);
 
   // 3. Subscribe to user's saved contracts
   useEffect(() => {
-    if (!user?.uid) return;
-    const uid = user.uid;
-    const unsub = subscribeToUserContracts(uid, (fetched) => {
+    if (!userUid) return;
+    const unsub = subscribeToUserContracts(userUid, (fetched) => {
       setContracts(fetched);
-      setContractsLoadedUid(uid);
+      setContractsLoadedUid(userUid);
     });
     return () => unsub();
-  }, [user?.uid]);
+  }, [userUid]);
 
   // Helper: map a saved proposal into RenovationContractData
   const applyProposalToContract = (
-    proposal: AggregatedProposalOption,
+    proposal: ProjectInvoiceRecord,
+    resolvedProjectName?: string,
     resetContractSelection = false
   ) => {
     const rawItems = proposal.data?.items || [];
@@ -233,7 +261,7 @@ export default function ContractBuilder() {
     );
 
     const projectLabel =
-      proposal.resolvedProjectName ||
+      resolvedProjectName ||
       proposal.projectName ||
       proposal.data?.documentTitle ||
       "";
@@ -241,7 +269,7 @@ export default function ContractBuilder() {
       ? `${projectLabel} — Tadilat Sözleşmesi`
       : proposal.name
         ? `${proposal.name} — Sözleşme`
-        : "Anahtar Teslim Tadilat Sözleşmesi";
+        : "Anahtar Teslim Tadilat ve Uygulama Sözleşmesi";
 
     const isInvoiced = Boolean(proposal.isBilled ?? proposal.data?.isBilled ?? true);
     const clientAddr = proposal.data?.clientAddress || "";
@@ -292,6 +320,9 @@ export default function ContractBuilder() {
         if (found && !cancelled) {
           handledQueryRef.current = queryKey;
           setSelectedContractId(found.id);
+          if (found.projectId) {
+            setSelectedImportProjectId(found.projectId);
+          }
           setContractData(
             createDefaultContractData({
               ...found.data,
@@ -305,36 +336,55 @@ export default function ContractBuilder() {
         return;
       }
 
-      // Case B: Import from Proposal Builder (?proposalId=...)
-      if (urlProposalId && activeProposals.length > 0) {
-        const found = activeProposals.find(
-          (p) =>
-            p.id === urlProposalId &&
-            (!urlProjectId || p.projectId === urlProjectId)
-        );
-        if (found && !cancelled) {
-          handledQueryRef.current = queryKey;
-          applyProposalToContract(found, true);
-          showToast({
-            type: "success",
-            title: "Teklif Verileri Aktarıldı",
-            message: `"${found.name}" teklifindeki müşteri, proje ve iş kalemleri sözleşmeye yüklendi.`,
-          });
+      // Case B: Import from Proposal Builder (?proposalId=... & optional projectId=...)
+      if (urlProposalId && userUid && activeProjects.length > 0) {
+        if (urlProjectId && activeProjectProposals.length > 0) {
+          const found = activeProjectProposals.find(
+            (p) => p.id === urlProposalId
+          );
+          if (found && !cancelled) {
+            const proj = activeProjects.find((p) => p.id === urlProjectId);
+            handledQueryRef.current = queryKey;
+            setSelectedImportProjectId(urlProjectId);
+            applyProposalToContract(found, proj?.name, true);
+            showToast({
+              type: "success",
+              title: "Teklif Verileri Aktarıldı",
+              message: `"${found.name}" teklifindeki müşteri, proje ve iş kalemleri sözleşmeye yüklendi.`,
+            });
+          }
+          return;
         }
-        return;
+
+        // Fallback if only ?proposalId=... was passed without projectId
+        if (!urlProjectId) {
+          handledQueryRef.current = queryKey;
+          const allProps = await fetchAllUserProposals(userUid, activeProjects);
+          const found = allProps.find((p) => p.id === urlProposalId);
+          if (found && !cancelled) {
+            setSelectedImportProjectId(found.projectId);
+            applyProposalToContract(found, found.resolvedProjectName, true);
+            showToast({
+              type: "success",
+              title: "Teklif Verileri Aktarıldı",
+              message: `"${found.name}" teklifindeki müşteri, proje ve iş kalemleri sözleşmeye yüklendi.`,
+            });
+          }
+          return;
+        }
       }
 
       // Case C: Import from Proposal Calculator (?projectId=...&calculationId=...)
       if (
         urlProjectId &&
         urlCalculationId &&
-        user?.uid &&
+        userUid &&
         activeProjects.length > 0
       ) {
         const proj = activeProjects.find((p) => p.id === urlProjectId);
         handledQueryRef.current = queryKey;
         const calc = await fetchProjectCalculationById(
-          user.uid,
+          userUid,
           urlProjectId,
           urlCalculationId
         );
@@ -366,6 +416,7 @@ export default function ContractBuilder() {
         const total = mappedItems.reduce((s, i) => s + i.amount, 0);
         const projName = proj?.name || calc.projectName || "";
 
+        setSelectedImportProjectId(urlProjectId);
         setSelectedContractId(null);
         setContractData(
           createDefaultContractData({
@@ -401,6 +452,7 @@ export default function ContractBuilder() {
         const proj = activeProjects.find((p) => p.id === urlProjectId);
         if (proj && !cancelled) {
           handledQueryRef.current = queryKey;
+          setSelectedImportProjectId(proj.id);
           const isProjectBilled = Boolean(proj.isBilled);
           setSelectedContractId(null);
           setContractData(
@@ -430,9 +482,9 @@ export default function ContractBuilder() {
     urlProjectId,
     urlCalculationId,
     activeContracts,
-    activeProposals,
+    activeProjectProposals,
     activeProjects,
-    user?.uid,
+    userUid,
   ]);
 
   // 5. Debounce live PDF preview (~300ms)
@@ -838,10 +890,19 @@ export default function ContractBuilder() {
       <div className={styles.splitContainer}>
         <ContractForm
           data={contractData}
-          proposals={activeProposals}
+          projects={activeProjects}
+          projectsLoading={projectsLoading}
+          selectedImportProjectId={effectiveImportProjectId}
+          onSelectImportProject={(projectId) =>
+            setSelectedImportProjectId(projectId)
+          }
+          projectProposals={activeProjectProposals}
           proposalsLoading={proposalsLoading}
           onImportProposal={(prop) => {
-            applyProposalToContract(prop, false);
+            const proj = activeProjects.find(
+              (p) => p.id === (prop.projectId || effectiveImportProjectId)
+            );
+            applyProposalToContract(prop, proj?.name, false);
             showToast({
               type: "success",
               title: "Teklif Aktarıldı",

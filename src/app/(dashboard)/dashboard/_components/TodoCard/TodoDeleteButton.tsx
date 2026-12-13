@@ -18,8 +18,8 @@ const TodoDeleteButton = ({ id, onClick }: TodoDeleteButtonProps) => {
         <MdDelete
             onClick={handleClick}
             className={styles.deleteButton}
-            title="Delete task"
-            aria-label="Delete task"
+            title="Görevi sil"
+            aria-label="Görevi sil"
         />
     );
 };

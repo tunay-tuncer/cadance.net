@@ -38,15 +38,15 @@ interface TableHeader {
 }
 
 const TABLE_HEADERS: TableHeader[] = [
-    { id: "date", label: "Date", icon: MdCalendarToday },
-    { id: "transactionType", label: "Transaction Type", icon: MdTune },
-    { id: "catagory", label: "Category", icon: MdOutlineFolder },
-    { id: "explanation", label: "Explanation", icon: MdOutlineTextSnippet },
-    { id: "income", label: "Income", icon: MdOutlineAttachMoney },
-    { id: "expense", label: "Expense", icon: MdMoneyOff },
-    { id: "paymentMethod", label: "Payment Method", icon: MdCreditCard },
-    { id: "status", label: "Status", icon: MdCheckCircleOutline },
-    { id: "summary", label: "Summary", icon: TbPlusMinus },
+    { id: "date", label: "Tarih", icon: MdCalendarToday },
+    { id: "transactionType", label: "İşlem Türü", icon: MdTune },
+    { id: "catagory", label: "Kategori", icon: MdOutlineFolder },
+    { id: "explanation", label: "Açıklama", icon: MdOutlineTextSnippet },
+    { id: "income", label: "Gelir", icon: MdOutlineAttachMoney },
+    { id: "expense", label: "Gider", icon: MdMoneyOff },
+    { id: "paymentMethod", label: "Ödeme Yöntemi", icon: MdCreditCard },
+    { id: "status", label: "Durum", icon: MdCheckCircleOutline },
+    { id: "summary", label: "Özet", icon: TbPlusMinus },
 ];
 
 const formatCurrency = (amount: number): string => {
@@ -185,22 +185,22 @@ const FinanceTableCard = () => {
             <div className={styles.headerArea}>
                 <div className={styles.titleWrapper}>
                     <MdOutlineAttachMoney className={styles.headerIcon} />
-                    <h3 className={styles.sectionTitle}>Finances</h3>
+                    <h3 className={styles.sectionTitle}>Finans</h3>
                     <span
                         className={`${styles.recordCountBadge} ${
                             isFilterActive ? styles.recordCountBadgeFiltered : ""
                         }`}
                         title={
                             isFilterActive
-                                ? `Showing ${filteredRecords.length} filtered out of ${records.length} total records`
-                                : `${records.length} total records`
+                                ? `Toplam ${records.length} kayıttan ${filteredRecords.length} tanesi gösteriliyor`
+                                : `Toplam ${records.length} kayıt`
                         }
                     >
                         {isLoading
                             ? "..."
                             : isFilterActive
-                            ? `${filteredRecords.length} of ${records.length} Records`
-                            : `${records.length} Records`}
+                            ? `${filteredRecords.length} / ${records.length} Kayıt`
+                            : `${records.length} Kayıt`}
                     </span>
                 </div>
 
@@ -217,22 +217,22 @@ const FinanceTableCard = () => {
                     className={styles.metricsGroup}
                     title={
                         isFilteringByStatus
-                            ? "Totals for filtered status"
-                            : "Completed transactions only (Pending & Cancelled excluded)"
+                            ? "Filtrelenen durum için toplamlar"
+                            : "Yalnızca tamamlanan işlemler (Beklemede ve İptal Edildi hariç)"
                     }
                 >
                     <div className={styles.metricChip}>
-                        <span className={styles.metricLabel}>Income:</span>
+                        <span className={styles.metricLabel}>Gelir:</span>
                         <span className={styles.metricIncome}>+{formatCurrency(totalIncome)}</span>
                     </div>
 
                     <div className={styles.metricChip}>
-                        <span className={styles.metricLabel}>Expense:</span>
+                        <span className={styles.metricLabel}>Gider:</span>
                         <span className={styles.metricExpense}>-{formatCurrency(totalExpense)}</span>
                     </div>
 
                     <div className={styles.metricChip}>
-                        <span className={styles.metricLabel}>Balance:</span>
+                        <span className={styles.metricLabel}>Bakiye:</span>
                         <span
                             className={
                                 netBalance >= 0 ? styles.metricBalancePositive : styles.metricBalanceNegative
@@ -260,7 +260,7 @@ const FinanceTableCard = () => {
                             ))}
                             {/* Actions Column Header */}
                             <th className={`${styles.tableHeaderItem} ${styles.tableHeaderAction}`}>
-                                <span>Actions</span>
+                                <span>İşlemler</span>
                             </th>
                         </tr>
                     </thead>
@@ -295,7 +295,7 @@ const FinanceTableCard = () => {
                 {isLoading && (
                     <div className={styles.loadingContainer}>
                         <div className={styles.spinner} />
-                        <span>Loading transactions...</span>
+                        <span>İşlemler yükleniyor...</span>
                     </div>
                 )}
 
@@ -303,11 +303,11 @@ const FinanceTableCard = () => {
                 {!isLoading && records.length === 0 && !isAddingRow && (
                     <div className={styles.emptyState}>
                         <MdAccountBalanceWallet className={styles.emptyIcon} />
-                        <h4>No financial records</h4>
+                        <h4>Finans kaydı bulunamadı</h4>
                         <p>
                             {user
-                                ? "Keep track of all your income, expenses, and cash flow by adding your first row below."
-                                : "Please sign in to view and manage your financial records."}
+                                ? "Aşağıdan ilk satırınızı ekleyerek tüm gelir, gider ve nakit akışınızı takip edebilirsiniz."
+                                : "Finans kayıtlarınızı görüntülemek ve yönetmek için lütfen giriş yapın."}
                         </p>
                     </div>
                 )}
@@ -316,14 +316,14 @@ const FinanceTableCard = () => {
                 {!isLoading && records.length > 0 && displayedRecords.length === 0 && !isAddingRow && (
                     <div className={styles.emptyState}>
                         <MdAccountBalanceWallet className={styles.emptyIcon} />
-                        <h4>No matching records</h4>
-                        <p>No transactions match your current filter criteria.</p>
+                        <h4>Eşleşen kayıt yok</h4>
+                        <p>Mevcut filtre kriterlerine uyan işlem bulunamadı.</p>
                         <button
                             type="button"
                             className={styles.clearFilterEmptyBtn}
                             onClick={() => setFilterCriteria({ field: "", operator: "", value: "" })}
                         >
-                            Clear Filter
+                            Filtreyi Temizle
                         </button>
                     </div>
                 )}

@@ -42,7 +42,7 @@ const Currency = async () => {
         <div className={styles.currencyContainer}>
             <p>USD: <span className={styles.bold}>{usd}</span></p>
             <p>EUR: <span className={styles.bold}>{eur}</span></p>
-            <p>GOLD: <span className={styles.bold}>{gold}</span></p>
+            <p>ALTIN: <span className={styles.bold}>{gold}</span></p>
         </div>
     );
 };

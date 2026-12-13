@@ -3,7 +3,7 @@ import InvoiceCalculatorCard from "./components/InvoiceCalculatorCard";
 import styles from "./page.module.css";
 
 export const metadata: Metadata = {
-    title: "Proposal Calculator | Cadance",
+    title: "Teklif Hesaplayıcı | Cadance",
     description: "Proje bazlı iş kalemleri, maliyet ve teklif hesaplayıcı",
 };
 

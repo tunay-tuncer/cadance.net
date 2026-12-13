@@ -155,7 +155,14 @@ export default function MoveProposalModal({
                                     options={availableProjects.map((p) => ({
                                         value: p.id,
                                         label: p.name,
-                                        badge: p.type || undefined,
+                                        badge:
+                                            p.type === "Renovation"
+                                                ? "Tadilat"
+                                                : p.type === "Drawing"
+                                                    ? "Çizim"
+                                                    : p.type === "Modelling"
+                                                        ? "Modelleme"
+                                                        : p.type || undefined,
                                         subtext: p.isBilled ? "Faturalı (+KDV)" : "Faturasız",
                                     }))}
                                     placeholder="Hedef proje seçin..."

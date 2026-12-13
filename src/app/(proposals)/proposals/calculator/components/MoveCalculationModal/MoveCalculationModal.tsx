@@ -162,7 +162,14 @@ export default function MoveCalculationModal({
                                     options={availableProjects.map((p) => ({
                                         value: p.id,
                                         label: p.name,
-                                        badge: p.type || undefined,
+                                        badge:
+                                            p.type === "Renovation"
+                                                ? "Tadilat"
+                                                : p.type === "Drawing"
+                                                    ? "Çizim"
+                                                    : p.type === "Modelling"
+                                                        ? "Modelleme"
+                                                        : p.type || undefined,
                                         subtext: p.isBilled ? "Faturalı (+%25 Vergi)" : "Faturasız (%0 Vergi)",
                                     }))}
                                     placeholder="Hedef proje seçin..."

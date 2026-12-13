@@ -24,7 +24,7 @@ export default function GoogleAuthButton() {
             onClick={handleGoogleSignIn}
             className={styles.googleBtn}
         >
-            <FcGoogle /><span>Sign in with Google</span>
+            <FcGoogle /><span>Google ile Giriş Yap</span>
         </button>
     );
 }

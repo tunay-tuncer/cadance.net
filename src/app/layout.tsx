@@ -3,8 +3,8 @@ import "./globals.css";
 import AuthProvider from "@/context/AuthContext";
 
 export const metadata: Metadata = {
-  title: "Cadance Dashboard",
-  description: "Dashboard app designed for Cadance Studio",
+  title: "Cadance Yönetim Paneli",
+  description: "Cadance Studio için tasarlanmış kurumsal yönetim paneli",
 };
 
 export default function RootLayout({

@@ -14,7 +14,6 @@ import {
     TbEdit,
     TbArrowsRightLeft,
 } from "react-icons/tb";
-import { MdWorkOutline } from "react-icons/md";
 import { ProjectItem } from "@/lib/fireabase/projectService";
 import { ProjectInvoiceRecord } from "@/lib/fireabase/projectInvoiceService";
 import CustomProjectDropdown from "../../calculator/components/CustomProjectDropdown";
@@ -89,10 +88,6 @@ export default function InvoiceProposalBar({
                 <div className={styles.leftControls}>
                     {/* 1. PROJECT DROPDOWN */}
                     <div className={styles.selectorItem}>
-                        <span className={styles.selectorLabel}>
-                            <MdWorkOutline size={14} />
-                            Proje:
-                        </span>
                         <CustomProjectDropdown
                             projects={projects}
                             selectedProjectId={selectedProjectId}
@@ -162,7 +157,7 @@ export default function InvoiceProposalBar({
                                 type="button"
                                 onClick={onImportFromCalculator}
                                 className={`${styles.btnBase} ${styles.btnImport}`}
-                                title="Bu projenin Proposal Calculator sayfasındaki kârlı kalemlerini forma aktar"
+                                title="Bu projenin Teklif Hesaplayıcı sayfasındaki kârlı kalemlerini forma aktar"
                             >
                                 <TbFileDownload size={15} />
                                 <span>Hesaplayıcıdan Aktar</span>

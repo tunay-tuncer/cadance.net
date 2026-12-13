@@ -16,7 +16,7 @@ export default function AuthCtaButton() {
             className={styles.signInDiv}
             href={user ? "/dashboard" : "/login"}
         >
-            {user ? "Go to Dashboard" : "Sign In"}
+            {user ? "Panele Git" : "Giriş Yap"}
         </Link>
     );
 }

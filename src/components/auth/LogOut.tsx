@@ -23,7 +23,7 @@ const LogOut = () => {
 
     return (
         <button type="button" onClick={handleLogOut} disabled={isLoggingOut}>
-            {isLoggingOut ? "Çıkış yapılıyor..." : "LogOut"}
+            {isLoggingOut ? "Çıkış yapılıyor..." : "Çıkış Yap"}
         </button>
     );
 };

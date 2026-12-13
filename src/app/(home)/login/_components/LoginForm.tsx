@@ -11,33 +11,32 @@ export default function LoginForm() {
     const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
         e.preventDefault();
         setLoading(true);
-        // Perform authentication logic (e.g., Supabase / NextAuth / Firebase)
     };
 
     return (
         <form onSubmit={handleSubmit} className={styles.form}>
-            <label htmlFor="email" className={styles.label}>Email Address</label>
+            <label htmlFor="email" className={styles.label}>E-posta Adresi</label>
             <input
                 id="email"
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="you@example.com"
+                placeholder="ornek@cadancestudio.com"
                 required
                 className={styles.input}
             />
-            <label htmlFor="password" className={styles.label}>Password</label>
+            <label htmlFor="password" className={styles.label}>Şifre</label>
             <input
                 id="password"
                 type="password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="password"
+                placeholder="Şifreniz"
                 required
                 className={styles.input}
             />
             <button type="submit" disabled={loading} className={styles.submitBtn}>
-                {loading ? "Sending link..." : "Continue with Email"}
+                {loading ? "Giriş yapılıyor..." : "E-posta ile Devam Et"}
             </button>
         </form>
     );

@@ -198,10 +198,10 @@ const ProjectsCard = () => {
             <div className={styles.headerArea}>
                 <div className={styles.titleWrapper}>
                     <MdWorkOutline className={styles.headerIcon} />
-                    <h3 className={styles.sectionTitle}>Projects</h3>
+                    <h3 className={styles.sectionTitle}>Projeler</h3>
                 </div>
                 <span className={styles.activeProjectCount}>
-                    {isLoading ? "..." : `${activeProjects.length} Active`}
+                    {isLoading ? "..." : `${activeProjects.length} Aktif`}
                 </span>
             </div>
 
@@ -210,7 +210,7 @@ const ProjectsCard = () => {
                 <div className={styles.primaryInputRow}>
                     <input
                         type="text"
-                        placeholder={user ? "Add a new project..." : "Sign in to add projects"}
+                        placeholder={user ? "Yeni proje ekle..." : "Proje eklemek için giriş yapın"}
                         className={styles.projectInput}
                         value={projectName}
                         onChange={(e) => setProjectName(e.target.value)}
@@ -222,9 +222,9 @@ const ProjectsCard = () => {
                         type="button"
                         className={`${styles.filterToggleBtn} ${showAdvanced ? styles.filterToggleActive : ""}`}
                         onClick={() => setShowAdvanced(!showAdvanced)}
-                        title={showAdvanced ? "Hide details" : "Add type, date & financial details"}
+                        title={showAdvanced ? "Detayları gizle" : "Tür, tarih ve finansal detay ekle"}
                         disabled={!user || submitting}
-                        aria-label="Toggle details"
+                        aria-label="Detayları aç/kapat"
                     >
                         {showAdvanced ? <MdClose className={styles.filterToggleIcon} /> : <MdTune className={styles.filterToggleIcon} />}
                     </button>
@@ -233,8 +233,8 @@ const ProjectsCard = () => {
                         type="submit"
                         className={styles.addSubmitButton}
                         disabled={!user || !projectName.trim() || submitting}
-                        title="Add project"
-                        aria-label="Add project"
+                        title="Proje ekle"
+                        aria-label="Proje ekle"
                     >
                         <MdAdd />
                     </button>
@@ -245,17 +245,17 @@ const ProjectsCard = () => {
                     <div className={styles.advancedFieldsContainer}>
                         <div className={styles.advancedGrid}>
                             <div className={styles.inputGroup}>
-                                <label className={styles.fieldLabel}>Project Type</label>
+                                <label className={styles.fieldLabel}>Proje Türü</label>
                                 <ProjectTypeDropdown value={projectType} onChange={setProjectType} />
                             </div>
 
                             <div className={styles.inputGroup}>
-                                <label className={styles.fieldLabel}>Start Date</label>
+                                <label className={styles.fieldLabel}>Başlangıç Tarihi</label>
                                 <CustomDatePicker value={startDate} onChange={setStartDate} />
                             </div>
 
                             <div className={styles.inputGroup}>
-                                <label className={styles.fieldLabel}>Agreed Payment (₺)</label>
+                                <label className={styles.fieldLabel}>Anlaşılan Tutar (₺)</label>
                                 <div className={styles.currencyInputWrapper}>
                                     <span className={styles.currencySymbol}>₺</span>
                                     <input
@@ -283,7 +283,7 @@ const ProjectsCard = () => {
                                     />
                                     <span className={styles.switchSlider} />
                                 </div>
-                                <span className={styles.switchTitle}>Mark as Billed / Proposals</span>
+                                <span className={styles.switchTitle}>Faturalı Proje Olarak İşaretle</span>
                             </label>
 
                             <button
@@ -291,7 +291,7 @@ const ProjectsCard = () => {
                                 className={styles.createProjectBtn}
                                 disabled={!projectName.trim() || submitting}
                             >
-                                <MdAdd /> Create Project
+                                <MdAdd /> Proje Oluştur
                             </button>
                         </div>
                     </div>
@@ -303,7 +303,7 @@ const ProjectsCard = () => {
                 {isLoading && (
                     <div className={styles.loadingContainer}>
                         <div className={styles.spinner} />
-                        <span>Loading projects...</span>
+                        <span>Projeler yükleniyor...</span>
                     </div>
                 )}
 
@@ -311,7 +311,7 @@ const ProjectsCard = () => {
                 {!isLoading && activeProjects.length > 0 && (
                     <div className={styles.projectGroup}>
                         <div className={styles.groupHeader}>
-                            <span className={styles.groupLabel}>Active Projects</span>
+                            <span className={styles.groupLabel}>Aktif Projeler</span>
                             <span className={styles.groupBadge}>{activeProjects.length}</span>
                         </div>
                         <ul className={styles.projectsList}>
@@ -335,7 +335,7 @@ const ProjectsCard = () => {
                         <div className={styles.groupHeader}>
                             <div className={styles.completedHeaderTitle}>
                                 <MdCheckCircleOutline className={styles.completedIcon} />
-                                <span className={styles.groupLabel}>Completed</span>
+                                <span className={styles.groupLabel}>Tamamlananlar</span>
                             </div>
                             <span className={styles.groupBadge}>{completedProjects.length}</span>
                         </div>
@@ -358,8 +358,8 @@ const ProjectsCard = () => {
                 {!isLoading && currentProjects.length === 0 && (
                     <div className={styles.emptyState}>
                         <MdWorkOutline className={styles.emptyIcon} />
-                        <h4>No projects yet</h4>
-                        <p>Track payments, expenses, profit, and milestones by adding a project above.</p>
+                        <h4>Henüz proje yok</h4>
+                        <p>Yukarıdan yeni bir proje ekleyerek ödemeleri, giderleri, kârı ve aşamaları takip edin.</p>
                     </div>
                 )}
             </div>

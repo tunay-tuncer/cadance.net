@@ -11,12 +11,12 @@ const Page = () => {
     return (
         <section className={styles.mainContainer}>
             <div className={styles.loginCard}>
-                <h1 className={styles.title}>Welcome Back</h1>
-                <p className={styles.subtitle}>Sign in to continue to your dashboard</p>
+                <h1 className={styles.title}>Tekrar Hoş Geldiniz</h1>
+                <p className={styles.subtitle}>Yönetim paneline devam etmek için giriş yapın</p>
 
                 <LoginForm />
 
-                <div className={styles.divider}><span>or</span></div>
+                <div className={styles.divider}><span>veya</span></div>
 
                 <GoogleAuthButton />
 

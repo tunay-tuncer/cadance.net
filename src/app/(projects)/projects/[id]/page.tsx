@@ -4,6 +4,7 @@ import React, { useState, useEffect } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import { format, parseISO } from "date-fns";
+import { tr } from "date-fns/locale";
 import {
     MdArrowBack,
     MdEdit,
@@ -154,7 +155,7 @@ export default function ProjectDetailPage() {
         return (
             <div className={styles.loadingContainer}>
                 <div className={styles.spinner} />
-                <span>Loading project details...</span>
+                <span>Proje detayları yükleniyor...</span>
             </div>
         );
     }
@@ -162,10 +163,10 @@ export default function ProjectDetailPage() {
     if (!project) {
         return (
             <div className={styles.loadingContainer}>
-                <h2>Project Not Found</h2>
-                <p>This project may have been deleted or the link is invalid.</p>
+                <h2>Proje Bulunamadı</h2>
+                <p>Bu proje silinmiş olabilir veya bağlantı geçersiz.</p>
                 <Link href="/projects" className={styles.backBtn}>
-                    <MdArrowBack /> <span>Back to Projects</span>
+                    <MdArrowBack /> <span>Projelere Dön</span>
                 </Link>
             </div>
         );
@@ -206,9 +207,9 @@ export default function ProjectDetailPage() {
     })();
 
     const formattedStartDate = (() => {
-        if (!project.startDate) return "No date";
+        if (!project.startDate) return "Tarih yok";
         try {
-            return format(parseISO(project.startDate), "MMM d, yyyy");
+            return format(parseISO(project.startDate), "d MMM yyyy", { locale: tr });
         } catch {
             return project.startDate;
         }
@@ -371,7 +372,7 @@ export default function ProjectDetailPage() {
             {/* TOP BAR / NAVIGATION */}
             <div className={styles.topBar}>
                 <Link href="/projects" className={styles.backBtn}>
-                    <MdArrowBack /> <span>All Projects</span>
+                    <MdArrowBack /> <span>Tüm Projeler</span>
                 </Link>
 
                 <div className={styles.topActions}>
@@ -380,14 +381,14 @@ export default function ProjectDetailPage() {
                         className={styles.actionBtn}
                         onClick={() => setIsEditModalOpen(true)}
                     >
-                        <MdEdit /> <span>Edit Details</span>
+                        <MdEdit /> <span>Detayları Düzenle</span>
                     </button>
                     <button
                         type="button"
                         className={`${styles.actionBtn} ${styles.deleteBtn}`}
                         onClick={() => setIsDeleteModalOpen(true)}
                     >
-                        <MdDelete /> <span>Delete Project</span>
+                        <MdDelete /> <span>Projeyi Sil</span>
                     </button>
                 </div>
             </div>
@@ -425,15 +426,15 @@ export default function ProjectDetailPage() {
                                     project.isComplete ? styles.statusCompleted : styles.statusActive
                                 }`}
                                 onClick={handleToggleComplete}
-                                title="Click to toggle status"
+                                title="Durumu değiştirmek için tıklayın"
                             >
                                 {project.isComplete ? (
                                     <>
-                                        <MdCheckCircle /> Completed
+                                        <MdCheckCircle /> Tamamlandı
                                     </>
                                 ) : (
                                     <>
-                                        <MdRadioButtonUnchecked /> Active Project
+                                        <MdRadioButtonUnchecked /> Aktif Proje
                                     </>
                                 )}
                             </button>
@@ -444,13 +445,13 @@ export default function ProjectDetailPage() {
                                     project.isBilled ? styles.billingActive : styles.billingInactive
                                 }`}
                                 onClick={handleToggleBilled}
-                                title="Click to toggle billing"
+                                title="Fatura durumunu değiştirmek için tıklayın"
                             >
-                                {project.isBilled ? "Billed (20% Cut)" : "Not Billed"}
+                                {project.isBilled ? "Faturalı (%20 Kesinti)" : "Faturasız"}
                             </button>
 
                             <span className={styles.dateInfo}>
-                                Started: {formattedStartDate}
+                                Başlangıç: {formattedStartDate}
                             </span>
                         </div>
                     </div>
@@ -459,9 +460,9 @@ export default function ProjectDetailPage() {
                 {/* PROGRESS BAR */}
                 <div className={styles.progressSection}>
                     <div className={styles.progressLabelRow}>
-                        <span>Payment & Milestone Progress</span>
+                        <span>Ödeme ve Aşama İlerlemesi</span>
                         <span className={styles.progressPercentage}>
-                            {completionPercentage}% paid
+                            %{completionPercentage} tahsil edildi
                         </span>
                     </div>
                     <div className={styles.progressBarTrack}>
@@ -479,45 +480,45 @@ export default function ProjectDetailPage() {
                 {/* FINANCIAL STATS GRID */}
                 <div className={styles.statsGrid}>
                     <div className={styles.statCard}>
-                        <span className={styles.statLabel}>Agreed Amount</span>
+                        <span className={styles.statLabel}>Anlaşılan Tutar</span>
                         <span className={styles.statValue}>
                             {formatCurrency(project.agreedPayment)}
                         </span>
-                        <span className={styles.statSubtext}>Target contract price</span>
+                        <span className={styles.statSubtext}>Hedef sözleşme bedeli</span>
                     </div>
 
                     <div className={styles.statCard}>
-                        <span className={styles.statLabel}>Total Received</span>
+                        <span className={styles.statLabel}>Toplam Tahsilat</span>
                         <span className={`${styles.statValue} ${styles.statReceived}`}>
                             {formatCurrency(totalReceived)}
                         </span>
                         <span className={styles.statSubtext}>
                             {project.agreedPayment > 0
-                                ? `${completionPercentage}% of agreed`
-                                : "Income records"}
+                                ? `Anlaşılanın %${completionPercentage}'i`
+                                : "Gelir kayıtları"}
                         </span>
                     </div>
 
                     {project.isBilled && (
                         <div className={styles.statCard}>
-                            <span className={styles.statLabel}>Billed Cut (20%)</span>
+                            <span className={styles.statLabel}>Fatura Kesintisi (%20)</span>
                             <span className={`${styles.statValue} ${styles.statSpent}`}>
                                 -{formatCurrency(billedAmount)}
                             </span>
-                            <span className={styles.statSubtext}>Tax/invoice deduction</span>
+                            <span className={styles.statSubtext}>Vergi / fatura kesintisi</span>
                         </div>
                     )}
 
                     <div className={styles.statCard}>
-                        <span className={styles.statLabel}>Total Spent</span>
+                        <span className={styles.statLabel}>Toplam Harcama</span>
                         <span className={`${styles.statValue} ${styles.statSpent}`}>
                             {formatCurrency(totalSpent)}
                         </span>
-                        <span className={styles.statSubtext}>Linked expense items</span>
+                        <span className={styles.statSubtext}>Bağlı gider kalemleri</span>
                     </div>
 
                     <div className={styles.statCard}>
-                        <span className={styles.statLabel}>Net Profit</span>
+                        <span className={styles.statLabel}>Net Kâr</span>
                         <span
                             className={`${styles.statValue} ${
                                 isProfitable ? styles.statProfitPos : styles.statProfitNeg
@@ -528,8 +529,8 @@ export default function ProjectDetailPage() {
                         </span>
                         <span className={styles.statSubtext}>
                             {totalReceived > 0
-                                ? `${Math.round((profit / totalReceived) * 100)}% net margin`
-                                : "After expenses"}
+                                ? `%${Math.round((profit / totalReceived) * 100)} net marj`
+                                : "Giderler sonrası"}
                         </span>
                     </div>
                 </div>
@@ -542,9 +543,9 @@ export default function ProjectDetailPage() {
                     <div className={styles.sectionHeader}>
                         <div className={styles.sectionTitleGroup}>
                             <MdNoteAlt className={styles.sectionIcon} />
-                            <h2 className={styles.sectionTitle}>Project Notes & Logs</h2>
+                            <h2 className={styles.sectionTitle}>Proje Notları ve Kayıtlar</h2>
                         </div>
-                        <span className={styles.countBadge}>{notes.length} notes</span>
+                        <span className={styles.countBadge}>{notes.length} not</span>
                     </div>
 
                     {/* ADD NEW NOTE */}
@@ -553,7 +554,7 @@ export default function ProjectDetailPage() {
                             className={styles.noteTextarea}
                             value={newNoteText}
                             onChange={(e) => setNewNoteText(e.target.value)}
-                            placeholder="Add a new dated note, meeting record, revision request, or update..."
+                            placeholder="Tarihli not, toplantı kaydı, revizyon talebi veya güncelleme ekleyin..."
                             rows={3}
                         />
                         <button
@@ -561,7 +562,7 @@ export default function ProjectDetailPage() {
                             className={styles.addNoteBtn}
                             disabled={addingNote || !newNoteText.trim()}
                         >
-                            <MdAdd size={16} /> <span>{addingNote ? "Adding..." : "Add Note"}</span>
+                            <MdAdd size={16} /> <span>{addingNote ? "Ekleniyor..." : "Not Ekle"}</span>
                         </button>
                     </form>
 
@@ -571,7 +572,7 @@ export default function ProjectDetailPage() {
                             <div className={styles.emptyState}>
                                 <MdNoteAlt className={styles.emptyStateIcon} />
                                 <span className={styles.emptyStateText}>
-                                    No notes added yet for this project. Keep records of meetings, client feedback, or tasks above.
+                                    Bu proje için henüz not eklenmedi. Toplantı kayıtları, müşteri geri bildirimleri veya görev notlarını yukarıdan ekleyebilirsiniz.
                                 </span>
                             </div>
                         ) : (
@@ -589,7 +590,7 @@ export default function ProjectDetailPage() {
                                                             setEditingNoteId(item.id);
                                                             setEditingNoteText(item.note);
                                                         }}
-                                                        title="Edit note"
+                                                        title="Notu düzenle"
                                                     >
                                                         <HiOutlinePencilSquare size={15} />
                                                     </button>
@@ -597,7 +598,7 @@ export default function ProjectDetailPage() {
                                                         type="button"
                                                         className={`${styles.noteActionBtn} ${styles.noteDeleteBtn}`}
                                                         onClick={() => handleDeleteNote(item.id)}
-                                                        title="Delete note"
+                                                        title="Notu sil"
                                                     >
                                                         <HiOutlineTrash size={15} />
                                                     </button>
@@ -620,14 +621,14 @@ export default function ProjectDetailPage() {
                                                     className={styles.saveEditBtn}
                                                     onClick={() => handleSaveEditNote(item.id)}
                                                 >
-                                                    <HiOutlineCheck size={14} /> Save
+                                                    <HiOutlineCheck size={14} /> Kaydet
                                                 </button>
                                                 <button
                                                     type="button"
                                                     className={styles.cancelEditBtn}
                                                     onClick={() => setEditingNoteId(null)}
                                                 >
-                                                    <HiOutlineXMark size={14} /> Cancel
+                                                    <HiOutlineXMark size={14} /> İptal
                                                 </button>
                                             </div>
                                         </div>
@@ -647,10 +648,10 @@ export default function ProjectDetailPage() {
                         <div className={styles.sectionHeader}>
                             <div className={styles.sectionTitleGroup}>
                                 <MdChecklist className={styles.sectionIcon} />
-                                <h2 className={styles.sectionTitle}>Project Checklist & Milestones</h2>
+                                <h2 className={styles.sectionTitle}>Proje Kontrol Listesi ve Aşamalar</h2>
                             </div>
                             <span className={styles.countBadge}>
-                                {completedTasksCount} / {tasks.length} done
+                                {completedTasksCount} / {tasks.length} tamamlandı
                             </span>
                         </div>
 
@@ -661,14 +662,14 @@ export default function ProjectDetailPage() {
                                 className={styles.taskInput}
                                 value={newTaskTitle}
                                 onChange={(e) => setNewTaskTitle(e.target.value)}
-                                placeholder="Add project milestone or task..."
+                                placeholder="Proje aşaması veya görev ekle..."
                             />
                             <button
                                 type="submit"
                                 className={styles.addTaskBtn}
                                 disabled={addingTask || !newTaskTitle.trim()}
                             >
-                                <MdAdd size={16} /> <span>Add</span>
+                                <MdAdd size={16} /> <span>Ekle</span>
                             </button>
                         </form>
 
@@ -678,7 +679,7 @@ export default function ProjectDetailPage() {
                                 <div className={styles.emptyState}>
                                     <MdChecklist className={styles.emptyStateIcon} />
                                     <span className={styles.emptyStateText}>
-                                        No milestones yet. Track project steps, drawings, revisions, and deliveries.
+                                        Henüz aşama eklenmedi. Proje adımlarını, çizimleri, revizyonları ve teslimatları buradan takip edin.
                                     </span>
                                 </div>
                             ) : (
@@ -694,7 +695,7 @@ export default function ProjectDetailPage() {
                                         onDrop={(e) => handleDrop(e, index)}
                                         onDragEnd={handleDragEnd}
                                     >
-                                        <div className={styles.dragHandle} title="Drag to reorder">
+                                        <div className={styles.dragHandle} title="Sıralamak için sürükleyin">
                                             <MdDragIndicator size={16} />
                                         </div>
                                         <div
@@ -720,7 +721,7 @@ export default function ProjectDetailPage() {
                                             type="button"
                                             className={styles.taskDeleteBtn}
                                             onClick={() => handleDeleteTask(task.id)}
-                                            title="Delete task"
+                                            title="Görevi sil"
                                         >
                                             <HiOutlineTrash size={15} />
                                         </button>
@@ -735,7 +736,7 @@ export default function ProjectDetailPage() {
                         <div className={styles.sectionHeader}>
                             <div className={styles.sectionTitleGroup}>
                                 <MdDescription className={styles.sectionIcon} />
-                                <h2 className={styles.sectionTitle}>Saved Proposals & Invoices</h2>
+                                <h2 className={styles.sectionTitle}>Kayıtlı Teklifler</h2>
                             </div>
                             <span className={styles.countBadge}>{invoices.length}</span>
                         </div>
@@ -745,7 +746,7 @@ export default function ProjectDetailPage() {
                                 <div className={styles.emptyState}>
                                     <MdDescription className={styles.emptyStateIcon} />
                                     <span className={styles.emptyStateText}>
-                                        No proposals linked to this project yet. Create proposals in the Proposals section.
+                                        Bu projeye bağlı teklif henüz yok. Belgeler &gt; Teklif Oluşturucu bölümünden yeni teklif hazırlayabilirsiniz.
                                     </span>
                                 </div>
                             ) : (
@@ -754,12 +755,12 @@ export default function ProjectDetailPage() {
                                         key={inv.id}
                                         href={`/proposals?projectId=${project.id}&invoiceId=${inv.id}`}
                                         className={styles.invoiceItem}
-                                        title={`Open "${inv.name}" in Proposals`}
+                                        title={`"${inv.name}" teklifini Teklif Oluşturucu'da aç`}
                                     >
                                         <div className={styles.invoiceInfo}>
                                             <span className={styles.invoiceName}>{inv.name}</span>
                                             <span className={styles.invoiceSub}>
-                                                #{inv.invoiceNumber} • {inv.itemCount} items
+                                                #{inv.invoiceNumber} • {inv.itemCount} kalem
                                             </span>
                                         </div>
                                         <div className={styles.invoiceItemRight}>
@@ -777,7 +778,7 @@ export default function ProjectDetailPage() {
                         <div className={styles.sectionHeader}>
                             <div className={styles.sectionTitleGroup}>
                                 <MdAttachMoney className={styles.sectionIcon} />
-                                <h2 className={styles.sectionTitle}>Linked Financial Records</h2>
+                                <h2 className={styles.sectionTitle}>Bağlı Finans Kayıtları</h2>
                             </div>
                             <span className={styles.countBadge}>{linkedFinances.length}</span>
                         </div>
@@ -787,7 +788,7 @@ export default function ProjectDetailPage() {
                                 <div className={styles.emptyState}>
                                     <MdAttachMoney className={styles.emptyStateIcon} />
                                     <span className={styles.emptyStateText}>
-                                        No finance entries linked with this project name yet.
+                                        Bu proje ile eşleşen finans kaydı henüz yok.
                                     </span>
                                 </div>
                             ) : (
@@ -822,7 +823,7 @@ export default function ProjectDetailPage() {
                         onClick={(e) => e.stopPropagation()}
                     >
                         <div className={styles.modalHeader}>
-                            <h3 className={styles.modalTitle}>Edit Project Details</h3>
+                            <h3 className={styles.modalTitle}>Proje Detaylarını Düzenle</h3>
                             <button
                                 type="button"
                                 className={styles.modalCloseBtn}
@@ -834,7 +835,7 @@ export default function ProjectDetailPage() {
 
                         <form className={styles.modalForm} onSubmit={handleSaveProjectDetails}>
                             <div className={styles.formField}>
-                                <label className={styles.formLabel}>Project Name</label>
+                                <label className={styles.formLabel}>Proje Adı</label>
                                 <input
                                     type="text"
                                     className={styles.formInput}
@@ -845,12 +846,12 @@ export default function ProjectDetailPage() {
                             </div>
 
                             <div className={styles.formField}>
-                                <label className={styles.formLabel}>Project Type</label>
+                                <label className={styles.formLabel}>Proje Türü</label>
                                 <ProjectTypeDropdown value={editType} onChange={setEditType} />
                             </div>
 
                             <div className={styles.formField}>
-                                <label className={styles.formLabel}>Start Date</label>
+                                <label className={styles.formLabel}>Başlangıç Tarihi</label>
                                 <CustomDatePicker
                                     value={editStartDate}
                                     onChange={setEditStartDate}
@@ -858,7 +859,7 @@ export default function ProjectDetailPage() {
                             </div>
 
                             <div className={styles.formField}>
-                                <label className={styles.formLabel}>Agreed Amount (₺)</label>
+                                <label className={styles.formLabel}>Anlaşılan Tutar (₺)</label>
                                 <input
                                     type="number"
                                     className={styles.formInput}
@@ -873,14 +874,14 @@ export default function ProjectDetailPage() {
                                     className={styles.modalCancelBtn}
                                     onClick={() => setIsEditModalOpen(false)}
                                 >
-                                    Cancel
+                                    İptal
                                 </button>
                                 <button
                                     type="submit"
                                     className={styles.modalSubmitBtn}
                                     disabled={savingProjectEdit}
                                 >
-                                    {savingProjectEdit ? "Saving..." : "Save Changes"}
+                                    {savingProjectEdit ? "Kaydediliyor..." : "Değişiklikleri Kaydet"}
                                 </button>
                             </div>
                         </form>

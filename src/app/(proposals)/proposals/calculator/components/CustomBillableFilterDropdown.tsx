@@ -98,7 +98,7 @@ export default function CustomBillableFilterDropdown({
                 type="button"
                 className={`${styles.dropdownTrigger} ${isOpen ? styles.dropdownTriggerActive : ""}`}
                 onClick={handleToggle}
-                aria-label="Filter work items"
+                aria-label="İş kalemlerini filtrele"
                 aria-expanded={isOpen}
                 aria-haspopup="listbox"
             >

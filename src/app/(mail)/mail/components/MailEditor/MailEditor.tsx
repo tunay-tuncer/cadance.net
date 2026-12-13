@@ -127,7 +127,7 @@ export default function MailEditor({
 
                             <div className={styles.formGrid2}>
                                 <div className={styles.fieldGroup}>
-                                    <label className={styles.fieldLabel}>Alıcı E-Postası (To)</label>
+                                    <label className={styles.fieldLabel}>Alıcı E-Postası</label>
                                     <div className={styles.fieldInputWrapper}>
                                         <MdEmail className={styles.inputIcon} />
                                         <input
@@ -156,7 +156,7 @@ export default function MailEditor({
                             </div>
 
                             <div className={styles.fieldGroup}>
-                                <label className={styles.fieldLabel}>E-Posta Konusu (Subject)</label>
+                                <label className={styles.fieldLabel}>E-Posta Konusu</label>
                                 <div className={styles.fieldInputWrapper}>
                                     <input
                                         type="text"
@@ -169,7 +169,7 @@ export default function MailEditor({
                             </div>
 
                             <div className={styles.fieldGroup}>
-                                <label className={styles.fieldLabel}>Önizleme Metni (Preheader)</label>
+                                <label className={styles.fieldLabel}>Önizleme Metni</label>
                                 <div className={styles.fieldInputWrapper}>
                                     <input
                                         type="text"
@@ -180,7 +180,7 @@ export default function MailEditor({
                                     />
                                 </div>
                                 <span className={styles.fieldHelp}>
-                                    Müşterinin gelen kutusunda (inbox) konu satırının hemen yanında görünen kısa açıklama.
+                                    Müşterinin gelen kutusunda konu satırının hemen yanında görünen kısa açıklama.
                                 </span>
                             </div>
                         </div>
@@ -196,7 +196,7 @@ export default function MailEditor({
 
                             <div className={styles.formGrid2}>
                                 <div className={styles.fieldGroup}>
-                                    <label className={styles.fieldLabel}>Kategori Etiketi (Badge)</label>
+                                    <label className={styles.fieldLabel}>Kategori Etiketi</label>
                                     <div className={styles.fieldInputWrapper}>
                                         <input
                                             type="text"
@@ -394,7 +394,7 @@ export default function MailEditor({
                             <div className={styles.sectionTitle}>
                                 <div className={styles.sectionHeaderLeft}>
                                     <MdLink size={16} color={design.accentColor} />
-                                    <span>Eylem Butonları (Call To Action)</span>
+                                    <span>Eylem Butonları</span>
                                 </div>
                             </div>
 
@@ -475,7 +475,7 @@ export default function MailEditor({
                         <div className={styles.formSection}>
                             <div className={styles.sectionTitle}>
                                 <div className={styles.sectionHeaderLeft}>
-                                    <span>Altbilgi (Footer)</span>
+                                    <span>Altbilgi</span>
                                 </div>
                             </div>
 
@@ -499,7 +499,7 @@ export default function MailEditor({
                                         type="text"
                                         value={content.copyrightText}
                                         onChange={(e) => handleContentField('copyrightText', e.target.value)}
-                                        placeholder="© 2026 Cadance Studio. All rights reserved."
+                                        placeholder="© 2026 Cadance Studio. Tüm hakları saklıdır."
                                         className={styles.fieldInput}
                                     />
                                 </div>
@@ -518,7 +518,7 @@ export default function MailEditor({
                             <div className={styles.sectionTitle}>
                                 <div className={styles.sectionHeaderLeft}>
                                     <MdPalette size={15} color={design.accentColor} />
-                                    <span>Ana Vurgu Rengi (Accent)</span>
+                                    <span>Ana Vurgu Rengi</span>
                                 </div>
                             </div>
                             <CustomColorPicker
@@ -537,9 +537,9 @@ export default function MailEditor({
 
                             <CustomSegmentControl<EmailThemeMode>
                                 options={[
-                                    { value: 'dark', label: 'Cadance Dark (Obsidian)' },
-                                    { value: 'midnight', label: 'Midnight Black' },
-                                    { value: 'light', label: 'Clean Light' },
+                                    { value: 'dark', label: 'Koyu (Obsidian)' },
+                                    { value: 'midnight', label: 'Gece Siyahı' },
+                                    { value: 'light', label: 'Açık Tema' },
                                 ]}
                                 value={design.themeMode}
                                 onChange={(mode) => handleDesignField('themeMode', mode)}
@@ -552,7 +552,7 @@ export default function MailEditor({
                             <div className={styles.sectionTitle}>
                                 <div className={styles.sectionHeaderLeft}>
                                     <MdImage size={15} color={design.accentColor} />
-                                    <span>Kapak Görseli (Hero Banner)</span>
+                                    <span>Kapak Görseli</span>
                                 </div>
                             </div>
 
@@ -628,7 +628,7 @@ export default function MailEditor({
                                 <CustomSegmentControl<ButtonStyleMode>
                                     options={[
                                         { value: 'rounded', label: 'Yuvarlatılmış (6px)' },
-                                        { value: 'pill', label: 'Oval / Kapsül (Pill)' },
+                                        { value: 'pill', label: 'Oval / Kapsül' },
                                         { value: 'sharp', label: 'Keskin (2px)' },
                                     ]}
                                     value={design.buttonStyle}
@@ -641,7 +641,7 @@ export default function MailEditor({
                                 <CustomToggleSwitch
                                     checked={design.showCardBorder}
                                     onChange={(checked) => handleDesignField('showCardBorder', checked)}
-                                    label="Kart Çerçevesi (Border)"
+                                    label="Kart Çerçevesi"
                                     sublabel="E-posta kartının etrafında zarif sınır çizgisi"
                                     accentColor={design.accentColor}
                                 />

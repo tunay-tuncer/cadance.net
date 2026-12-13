@@ -18,7 +18,7 @@ export interface ProjectTypeOption {
 export const PROJECT_TYPE_OPTIONS: ProjectTypeOption[] = [
     {
         id: "Renovation",
-        label: "Renovation",
+        label: "Tadilat",
         icon: <MdHomeRepairService size={16} />,
         color: "#fb923c", // Soft Orange/Amber
         bg: "rgba(249, 115, 22, 0.12)",
@@ -26,7 +26,7 @@ export const PROJECT_TYPE_OPTIONS: ProjectTypeOption[] = [
     },
     {
         id: "Drawing",
-        label: "Drawing",
+        label: "Çizim",
         icon: <MdDraw size={16} />,
         color: "#60a5fa", // Soft Blue
         bg: "rgba(59, 130, 246, 0.12)",
@@ -34,7 +34,7 @@ export const PROJECT_TYPE_OPTIONS: ProjectTypeOption[] = [
     },
     {
         id: "Modelling",
-        label: "Modelling",
+        label: "Modelleme",
         icon: <MdViewInAr size={16} />,
         color: "#c084fc", // Soft Purple
         bg: "rgba(168, 85, 247, 0.12)",
@@ -106,7 +106,7 @@ const ProjectTypeDropdown: React.FC<ProjectTypeDropdownProps> = ({
                 className={`${styles.typeDropdownTrigger} ${isOpen ? styles.typeDropdownTriggerActive : ""}`}
                 onClick={() => !disabled && setIsOpen((prev) => !prev)}
                 disabled={disabled}
-                aria-label="Select project type"
+                aria-label="Proje türü seçin"
                 aria-expanded={isOpen}
                 aria-haspopup="listbox"
             >
@@ -129,7 +129,7 @@ const ProjectTypeDropdown: React.FC<ProjectTypeDropdownProps> = ({
                 <div
                     className={styles.typeDropdownMenu}
                     role="listbox"
-                    aria-label="Project types"
+                    aria-label="Proje türleri"
                 >
                     {PROJECT_TYPE_OPTIONS.map((option) => {
                         const isSelected = option.id === value;

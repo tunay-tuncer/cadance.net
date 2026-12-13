@@ -18,13 +18,13 @@ interface CustomProjectDropdownProps {
 const getTypeColor = (type?: ProjectType) => {
     switch (type) {
         case "Renovation":
-            return { color: "#fb923c", bg: "rgba(249, 115, 22, 0.12)", border: "rgba(249, 115, 22, 0.28)" };
+            return { label: "Tadilat", color: "#fb923c", bg: "rgba(249, 115, 22, 0.12)", border: "rgba(249, 115, 22, 0.28)" };
         case "Drawing":
-            return { color: "#60a5fa", bg: "rgba(59, 130, 246, 0.12)", border: "rgba(59, 130, 246, 0.28)" };
+            return { label: "Çizim", color: "#60a5fa", bg: "rgba(59, 130, 246, 0.12)", border: "rgba(59, 130, 246, 0.28)" };
         case "Modelling":
-            return { color: "#c084fc", bg: "rgba(168, 85, 247, 0.12)", border: "rgba(168, 85, 247, 0.28)" };
+            return { label: "Modelleme", color: "#c084fc", bg: "rgba(168, 85, 247, 0.12)", border: "rgba(168, 85, 247, 0.28)" };
         default:
-            return { color: "#a1a1aa", bg: "rgba(255, 255, 255, 0.08)", border: "rgba(255, 255, 255, 0.15)" };
+            return { label: type || "", color: "#a1a1aa", bg: "rgba(255, 255, 255, 0.08)", border: "rgba(255, 255, 255, 0.15)" };
     }
 };
 
@@ -92,21 +92,24 @@ export default function CustomProjectDropdown({
                 className={`${styles.dropdownTrigger} ${isOpen ? styles.dropdownTriggerActive : ""}`}
                 onClick={handleToggle}
                 disabled={disabled || loading || projects.length === 0}
-                aria-label="Select project"
+                aria-label="Proje seçin"
                 aria-expanded={isOpen}
                 aria-haspopup="listbox"
             >
                 <div className={styles.triggerLeft}>
-                    <MdWorkOutline className={styles.triggerIcon} />
-                    <span className={styles.triggerText}>
-                        {loading
-                            ? "Projeler yükleniyor..."
-                            : projects.length === 0
-                            ? "Proje bulunamadı"
-                            : selectedProject
-                            ? selectedProject.name
-                            : "Proje seçiniz..."}
-                    </span>
+                    <MdWorkOutline className={styles.projectTriggerIcon} />
+                    <div className={styles.triggerTextGroup}>
+                        <span className={styles.triggerSubtext}>PROJE:</span>
+                        <span className={styles.triggerMainText}>
+                            {loading
+                                ? "Projeler yükleniyor..."
+                                : projects.length === 0
+                                ? "Proje bulunamadı"
+                                : selectedProject
+                                ? selectedProject.name
+                                : "Proje seçiniz..."}
+                        </span>
+                    </div>
                     {selectedProject?.type && (
                         <span
                             className={styles.triggerBadge}
@@ -116,7 +119,7 @@ export default function CustomProjectDropdown({
                                 border: `1px solid ${typeConfig.border}`,
                             }}
                         >
-                            {selectedProject.type}
+                            {typeConfig.label}
                         </span>
                     )}
                 </div>
@@ -160,7 +163,7 @@ export default function CustomProjectDropdown({
                                                         border: `1px solid ${itemType.border}`,
                                                     }}
                                                 >
-                                                    {project.type}
+                                                    {itemType.label}
                                                 </span>
                                             )}
                                         </div>

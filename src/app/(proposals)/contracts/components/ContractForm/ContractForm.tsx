@@ -12,8 +12,10 @@ import {
   TbCheck,
 } from "react-icons/tb";
 import CustomDatePicker from "@/components/ui/CustomDatePicker/CustomDatePicker";
+import CustomProjectDropdown from "@/app/(proposals)/proposals/calculator/components/CustomProjectDropdown";
 import { CADANCE_COMPANY_INFO } from "@/constants/companyInfo";
-import { AggregatedProposalOption } from "@/lib/fireabase/contractService";
+import { ProjectItem } from "@/lib/fireabase/projectService";
+import { ProjectInvoiceRecord } from "@/lib/fireabase/projectInvoiceService";
 import {
   ContractClientInfo,
   ContractInstallment,
@@ -31,9 +33,13 @@ import styles from "./ContractForm.module.css";
 
 interface ContractFormProps {
   data: RenovationContractData;
-  proposals: AggregatedProposalOption[];
+  projects: ProjectItem[];
+  projectsLoading: boolean;
+  selectedImportProjectId: string;
+  onSelectImportProject: (projectId: string) => void;
+  projectProposals: ProjectInvoiceRecord[];
   proposalsLoading: boolean;
-  onImportProposal: (proposal: AggregatedProposalOption) => void;
+  onImportProposal: (proposal: ProjectInvoiceRecord) => void;
   onChange: <K extends keyof RenovationContractData>(
     field: K,
     value: RenovationContractData[K]
@@ -60,7 +66,11 @@ interface ContractFormProps {
 
 export default function ContractForm({
   data,
-  proposals,
+  projects,
+  projectsLoading,
+  selectedImportProjectId,
+  onSelectImportProject,
+  projectProposals,
   proposalsLoading,
   onImportProposal,
   onChange,
@@ -75,8 +85,21 @@ export default function ContractForm({
   const [selectedImportId, setSelectedImportId] = useState<string>("");
   const financials = computeContractFinancials(data);
 
+  const effectiveSelectedProposalId = projectProposals.some(
+    (p) => p.id === selectedImportId
+  )
+    ? selectedImportId
+    : "";
+
+  const handleProjectChange = (projectId: string) => {
+    setSelectedImportId("");
+    onSelectImportProject(projectId);
+  };
+
   const handleImportClick = () => {
-    const found = proposals.find((p) => p.id === selectedImportId);
+    const found = projectProposals.find(
+      (p) => p.id === effectiveSelectedProposalId
+    );
     if (found) {
       onImportProposal(found);
     }
@@ -105,49 +128,76 @@ export default function ContractForm({
       </div>
 
       <div className={styles.formBody}>
-        {/* 0. TEKLİFTEN VERİ AKTAR */}
+        {/* 0. TEKLİFTEN VERİ AKTAR (PROJE -> TEKLİF) */}
         <div className={styles.importCard}>
           <div className={styles.importHeader}>
             <span className={styles.importTitle}>
               <TbFileImport size={16} />
-              Tekliften Veri Aktar (Select Proposal)
+              Tekliften Veri Aktar
             </span>
             <span className={styles.importCount}>
-              {proposalsLoading
-                ? "Teklifler yükleniyor..."
-                : `${proposals.length} kayıtlı teklif`}
+              {!selectedImportProjectId
+                ? `${projects.length} proje`
+                : proposalsLoading
+                  ? "Teklifler yükleniyor..."
+                  : `${projectProposals.length} teklif`}
             </span>
           </div>
-          <div className={styles.importRow}>
-            <select
-              value={selectedImportId}
-              onChange={(e) => setSelectedImportId(e.target.value)}
-              className={styles.select}
-              disabled={proposalsLoading || proposals.length === 0}
-              aria-label="Aktarılacak teklifi seçin"
-            >
-              <option value="">
-                {proposals.length === 0
-                  ? "Henüz kayıtlı teklif bulunamadı"
-                  : "Kayıtlı bir teklif seçin..."}
-              </option>
-              {proposals.map((prop) => (
-                <option key={`${prop.projectId}_${prop.id}`} value={prop.id}>
-                  [{prop.resolvedProjectName}] {prop.name}
-                  {prop.invoiceNumber ? ` (${prop.invoiceNumber})` : ""} — ₺
-                  {prop.totalAmount}
-                </option>
-              ))}
-            </select>
-            <button
-              type="button"
-              onClick={handleImportClick}
-              disabled={!selectedImportId}
-              className={styles.importBtn}
-            >
-              <TbFileImport size={15} />
-              <span>Aktar</span>
-            </button>
+
+          <div className={styles.importStack}>
+            <div className={styles.field}>
+              <label className={styles.fieldLabel}>1. Proje Seçin</label>
+              <CustomProjectDropdown
+                projects={projects}
+                selectedProjectId={selectedImportProjectId}
+                onChange={handleProjectChange}
+                loading={projectsLoading}
+                disabled={projectsLoading || projects.length === 0}
+              />
+            </div>
+
+            <div className={styles.field}>
+              <label className={styles.fieldLabel}>2. Teklif Seçin</label>
+              <div className={styles.importRow}>
+                <select
+                  value={effectiveSelectedProposalId}
+                  onChange={(e) => setSelectedImportId(e.target.value)}
+                  className={styles.select}
+                  disabled={
+                    !selectedImportProjectId ||
+                    proposalsLoading ||
+                    projectProposals.length === 0
+                  }
+                  aria-label="Aktarılacak teklifi seçin"
+                >
+                  <option value="">
+                    {!selectedImportProjectId
+                      ? "Önce bir proje seçin..."
+                      : proposalsLoading
+                        ? "Teklifler yükleniyor..."
+                        : projectProposals.length === 0
+                          ? "Bu projede kayıtlı teklif bulunamadı"
+                          : "Kayıtlı bir teklif seçin..."}
+                  </option>
+                  {projectProposals.map((prop) => (
+                    <option key={prop.id} value={prop.id}>
+                      {prop.name}
+                      {prop.invoiceNumber ? ` (${prop.invoiceNumber})` : ""} — ₺
+                      {prop.totalAmount}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={handleImportClick}
+                  disabled={!effectiveSelectedProposalId}
+                  className={styles.importBtn}
+                >
+                  <TbFileImport size={15} />
+                  <span>Aktar</span>
+                </button>
+              </div>
+            </div>
           </div>
         </div>
 

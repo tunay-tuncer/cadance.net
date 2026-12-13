@@ -6,3 +6,10 @@
     flex-direction: column;
     box-sizing: border-box;
 }
+
+@media (max-width: 1024px) {
+    .pageContainer {
+        height: auto;
+        min-height: auto;
+    }
+}

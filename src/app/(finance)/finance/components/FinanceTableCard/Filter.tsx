@@ -13,12 +13,12 @@ export interface SortOption {
 }
 
 export const SORT_OPTIONS: SortOption[] = [
-    { value: "dateUp", label: "Date: Newest first" },
-    { value: "dateDown", label: "Date: Oldest first" },
-    { value: "incomeHigh", label: "Income: Highest first" },
-    { value: "incomeLow", label: "Income: Lowest first" },
-    { value: "expenseHigh", label: "Expense: Highest first" },
-    { value: "expenseLow", label: "Expense: Lowest first" },
+    { value: "dateUp", label: "Tarih: En yeniden eskiye" },
+    { value: "dateDown", label: "Tarih: En eskiden yeniye" },
+    { value: "incomeHigh", label: "Gelir: En yüksekten düşüğe" },
+    { value: "incomeLow", label: "Gelir: En düşükten yükseğe" },
+    { value: "expenseHigh", label: "Gider: En yüksekten düşüğe" },
+    { value: "expenseLow", label: "Gider: En düşükten yükseğe" },
 ];
 
 export interface FilterCriteria {
@@ -40,39 +40,54 @@ export interface FilterOperatorConfig {
 }
 
 export const FILTER_FIELDS: FilterFieldConfig[] = [
-    { id: "income", label: "Income", type: "number" },
-    { id: "expense", label: "Expense", type: "number" },
-    { id: "summary", label: "Summary", type: "number" },
-    { id: "date", label: "Date", type: "date" },
-    { id: "catagory", label: "Category", type: "select", options: ["Project", "Tunay Salary", "Gökcan Salary", "Payment"] },
-    { id: "transactionType", label: "Transaction Type", type: "select", options: ["Income", "Expense"] },
-    { id: "status", label: "Status", type: "select", options: ["Completed", "Pending", "Cancelled"] },
-    { id: "paymentMethod", label: "Payment Method", type: "select", options: ["Bank Transfer", "Credit Card", "Cash"] },
-    { id: "explanation", label: "Explanation", type: "text" },
+    { id: "income", label: "Gelir", type: "number" },
+    { id: "expense", label: "Gider", type: "number" },
+    { id: "summary", label: "Özet", type: "number" },
+    { id: "date", label: "Tarih", type: "date" },
+    { id: "catagory", label: "Kategori", type: "select", options: ["Project", "Tunay Salary", "Gökcan Salary", "Payment"] },
+    { id: "transactionType", label: "İşlem Türü", type: "select", options: ["Income", "Expense"] },
+    { id: "status", label: "Durum", type: "select", options: ["Completed", "Pending", "Cancelled"] },
+    { id: "paymentMethod", label: "Ödeme Yöntemi", type: "select", options: ["Bank Transfer", "Credit Card", "Cash"] },
+    { id: "explanation", label: "Açıklama", type: "text" },
 ];
+
+const SELECT_OPTION_LABELS_TR: Record<string, string> = {
+    Project: "Proje",
+    "Tunay Salary": "Tunay Maaş",
+    "Gökcan Salary": "Gökcan Maaş",
+    Payment: "Ödeme",
+    Income: "Gelir",
+    Expense: "Gider",
+    Completed: "Tamamlandı",
+    Pending: "Beklemede",
+    Cancelled: "İptal Edildi",
+    "Bank Transfer": "Banka Havalesi",
+    "Credit Card": "Kredi Kartı",
+    Cash: "Nakit",
+};
 
 export const OPERATORS_BY_TYPE: Record<string, FilterOperatorConfig[]> = {
     number: [
-        { value: "greaterThan", label: "Bigger than (>)" },
-        { value: "lessThan", label: "Smaller than (<)" },
-        { value: "greaterThanOrEqual", label: "At least (≥)" },
-        { value: "lessThanOrEqual", label: "At most (≤)" },
-        { value: "equals", label: "Equal to (=)" },
+        { value: "greaterThan", label: "Büyüktür (>)" },
+        { value: "lessThan", label: "Küçüktür (<)" },
+        { value: "greaterThanOrEqual", label: "En az (≥)" },
+        { value: "lessThanOrEqual", label: "En fazla (≤)" },
+        { value: "equals", label: "Eşittir (=)" },
     ],
     date: [
-        { value: "after", label: "After date" },
-        { value: "before", label: "Before date" },
-        { value: "equals", label: "On date" },
+        { value: "after", label: "Tarihinden sonra" },
+        { value: "before", label: "Tarihinden önce" },
+        { value: "equals", label: "Tam tarihinde" },
     ],
     select: [
-        { value: "equals", label: "Is" },
-        { value: "notEquals", label: "Is not" },
+        { value: "equals", label: "Eşittir" },
+        { value: "notEquals", label: "Eşit değildir" },
     ],
     text: [
-        { value: "contains", label: "Contains" },
-        { value: "equals", label: "Equals" },
-        { value: "startsWith", label: "Starts with" },
-        { value: "notEquals", label: "Does not equal" },
+        { value: "contains", label: "İçerir" },
+        { value: "equals", label: "Eşittir" },
+        { value: "startsWith", label: "İle başlar" },
+        { value: "notEquals", label: "Eşit değildir" },
     ],
 };
 
@@ -240,7 +255,7 @@ const Filter: React.FC<FilterProps> = ({
                 <div className={`${styles.filterInputWrapper} ${styles.filterDisabled}`}>
                     <input
                         type="text"
-                        placeholder="Value..."
+                        placeholder="Değer..."
                         disabled
                         className={styles.filterTextInput}
                     />
@@ -266,7 +281,7 @@ const Filter: React.FC<FilterProps> = ({
                     <span className={styles.filterCurrencySymbol}>₺</span>
                     <input
                         type="number"
-                        placeholder="e.g. 30000"
+                        placeholder="Örn: 30000"
                         value={filterCriteria.value}
                         onChange={(e) => handleValueChange(e.target.value)}
                         className={styles.filterNumberInput}
@@ -278,6 +293,7 @@ const Filter: React.FC<FilterProps> = ({
 
         if (selectedFieldConfig?.type === "select") {
             const valueOptions: SelectOption[] = (selectedFieldConfig.options || []).map((opt) => {
+                const trLabel = SELECT_OPTION_LABELS_TR[opt] || opt;
                 if (selectedFieldConfig.id === "status") {
                     const color =
                         opt === "Completed"
@@ -285,18 +301,18 @@ const Filter: React.FC<FilterProps> = ({
                             : opt === "Pending"
                             ? "#fbbf24"
                             : "#f87171";
-                    return { value: opt, label: opt, dotColor: color, textColor: color };
+                    return { value: opt, label: trLabel, dotColor: color, textColor: color };
                 }
                 if (selectedFieldConfig.id === "transactionType") {
                     const isIncome = opt === "Income";
                     return {
                         value: opt,
-                        label: opt,
+                        label: trLabel,
                         icon: isIncome ? <MdTrendingUp size={14} /> : <MdTrendingDown size={14} />,
                         textColor: isIncome ? "#4ade80" : "#f87171",
                     };
                 }
-                return { value: opt, label: opt };
+                return { value: opt, label: trLabel };
             });
 
             return (
@@ -305,8 +321,8 @@ const Filter: React.FC<FilterProps> = ({
                         value={filterCriteria.value}
                         onChange={handleValueChange}
                         options={valueOptions}
-                        placeholder="Select option..."
-                        ariaLabel="Filter value"
+                        placeholder="Seçenek seçin..."
+                        ariaLabel="Filtre değeri"
                         compact={true}
                         menuMinWidth={165}
                     />
@@ -318,7 +334,7 @@ const Filter: React.FC<FilterProps> = ({
             <div className={styles.filterInputWrapper}>
                 <input
                     type="text"
-                    placeholder="Enter keyword..."
+                    placeholder="Anahtar kelime..."
                     value={filterCriteria.value}
                     onChange={(e) => handleValueChange(e.target.value)}
                     className={styles.filterTextInput}
@@ -333,7 +349,7 @@ const Filter: React.FC<FilterProps> = ({
             <div className={styles.filterContainer}>
                 <div className={styles.filterLabelWrapper}>
                     <MdFilterAlt className={styles.filterIcon} />
-                    <span className={styles.filterText}>Filter:</span>
+                    <span className={styles.filterText}>Filtre:</span>
                 </div>
 
                 {/* 1. Field Dropdown */}
@@ -342,8 +358,8 @@ const Filter: React.FC<FilterProps> = ({
                         value={filterCriteria.field}
                         onChange={handleFieldChange}
                         options={FILTER_FIELDS.map((f) => ({ value: f.id, label: f.label }))}
-                        placeholder="Select Field..."
-                        ariaLabel="Filter field"
+                        placeholder="Alan seçin..."
+                        ariaLabel="Filtre alanı"
                         compact={true}
                         menuMinWidth={165}
                     />
@@ -355,8 +371,8 @@ const Filter: React.FC<FilterProps> = ({
                         value={filterCriteria.operator}
                         onChange={handleOperatorChange}
                         options={availableOperators.map((op) => ({ value: op.value, label: op.label }))}
-                        placeholder={isStep2Enabled ? "Select Operator..." : "Operator..."}
-                        ariaLabel="Filter operator"
+                        placeholder={isStep2Enabled ? "Koşul seçin..." : "Koşul..."}
+                        ariaLabel="Filtre koşulu"
                         disabled={!isStep2Enabled}
                         compact={true}
                         menuMinWidth={165}
@@ -372,11 +388,11 @@ const Filter: React.FC<FilterProps> = ({
                         type="button"
                         onClick={handleClear}
                         className={styles.filterClearBtn}
-                        title="Clear filter"
-                        aria-label="Clear filter"
+                        title="Filtreyi temizle"
+                        aria-label="Filtreyi temizle"
                     >
                         <MdClose />
-                        <span>Clear</span>
+                        <span>Temizle</span>
                     </button>
                 )}
             </div>
@@ -384,13 +400,13 @@ const Filter: React.FC<FilterProps> = ({
             {/* SORT CONTROLS */}
             <div className={styles.sortContainer}>
                 <MdSort className={styles.sortIcon} />
-                <span className={styles.sortText}>Sort by:</span>
+                <span className={styles.sortText}>Sırala:</span>
                 <div className={styles.sortCustomSelectBox}>
                     <CustomSelect
                         value={sortType}
                         onChange={onSortChange}
                         options={SORT_OPTIONS.map((opt) => ({ value: opt.value, label: opt.label }))}
-                        ariaLabel="Sort transactions"
+                        ariaLabel="İşlemleri sırala"
                         compact={true}
                         menuMinWidth={185}
                     />

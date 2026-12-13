@@ -74,7 +74,7 @@ export default function CustomBillableStatusDropdown({
                 }`}
                 onClick={handleToggle}
                 disabled={disabled}
-                aria-label="Select billing status"
+                aria-label="Faturalandırma durumunu seç"
                 aria-expanded={isOpen}
                 aria-haspopup="listbox"
             >

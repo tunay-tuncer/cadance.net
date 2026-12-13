@@ -115,7 +115,7 @@ const Navbar = ({ currencySlot }: NavbarProps) => {
                 type="button"
                 className={styles.mobileHamburgerBtn}
                 onClick={() => setIsMobileMenuOpen((prev) => !prev)}
-                aria-label={isMobileMenuOpen ? "Close navigation menu" : "Open navigation menu"}
+                aria-label={isMobileMenuOpen ? "Gezinme menüsünü kapat" : "Gezinme menüsünü aç"}
                 aria-expanded={isMobileMenuOpen}
             >
                 {isMobileMenuOpen ? <MdClose size={22} /> : <MdMenu size={22} />}
@@ -127,14 +127,14 @@ const Navbar = ({ currencySlot }: NavbarProps) => {
                     href={"/"}
                     className={pathname === "/" ? styles.activeNavLink : ""}
                 >
-                    HOME
+                    ANA SAYFA
                 </Link>
                 {user && (
                     <Link
                         href={"/dashboard"}
                         className={pathname === "/dashboard" ? styles.activeNavLink : ""}
                     >
-                        DASHBOARD
+                        PANEL
                     </Link>
                 )}
                 {user && (
@@ -142,7 +142,7 @@ const Navbar = ({ currencySlot }: NavbarProps) => {
                         href={"/projects"}
                         className={pathname === "/projects" ? styles.activeNavLink : ""}
                     >
-                        PROJECTS
+                        PROJELER
                     </Link>
                 )}
                 {user && (
@@ -150,7 +150,7 @@ const Navbar = ({ currencySlot }: NavbarProps) => {
                         href={"/finance"}
                         className={pathname === "/finance" ? styles.activeNavLink : ""}
                     >
-                        FINANCE
+                        FİNANS
                     </Link>
                 )}
 
@@ -162,12 +162,12 @@ const Navbar = ({ currencySlot }: NavbarProps) => {
                     >
                         <button
                             type="button"
-                            className={`${styles.navDropdownTrigger} ${pathname?.startsWith("/proposals") || pathname?.startsWith("/invoice") ? styles.activeNavLink : ""
+                            className={`${styles.navDropdownTrigger} ${pathname?.startsWith("/proposals") || pathname?.startsWith("/invoice") || pathname?.startsWith("/contracts") ? styles.activeNavLink : ""
                                 }`}
                             onClick={() => setIsproposalsDropdownOpen((prev) => !prev)}
                             aria-expanded={isproposalsDropdownOpen}
                         >
-                            <span>PROPOSALS</span>
+                            <span>BELGELER</span>
                             <FaChevronDown
                                 size={9}
                                 className={`${styles.dropdownChevron} ${isproposalsDropdownOpen ? styles.dropdownChevronOpen : ""
@@ -185,7 +185,7 @@ const Navbar = ({ currencySlot }: NavbarProps) => {
                                 >
                                     <TbCalculator size={18} className={styles.dropdownItemIcon} />
                                     <div className={styles.dropdownItemText}>
-                                        <span className={styles.dropdownItemTitle}>Proposal Calculator</span>
+                                        <span className={styles.dropdownItemTitle}>Teklif Hesaplayıcı</span>
                                         <span className={styles.dropdownItemDesc}>İş kalemi ve maliyet hesaplayıcı</span>
                                     </div>
                                 </Link>
@@ -197,7 +197,7 @@ const Navbar = ({ currencySlot }: NavbarProps) => {
                                 >
                                     <TbFileInvoice size={18} className={styles.dropdownItemIcon} />
                                     <div className={styles.dropdownItemText}>
-                                        <span className={styles.dropdownItemTitle}>Proposal Builder</span>
+                                        <span className={styles.dropdownItemTitle}>Teklif Oluşturucu</span>
                                         <span className={styles.dropdownItemDesc}>Canlı PDF teklif & fatura</span>
                                     </div>
                                 </Link>
@@ -209,7 +209,7 @@ const Navbar = ({ currencySlot }: NavbarProps) => {
                                 >
                                     <TbFileCertificate size={18} className={styles.dropdownItemIcon} />
                                     <div className={styles.dropdownItemText}>
-                                        <span className={styles.dropdownItemTitle}>Sözleşme</span>
+                                        <span className={styles.dropdownItemTitle}>Sözleşme Oluşturucu</span>
                                         <span className={styles.dropdownItemDesc}>Anahtar teslim tadilat sözleşmesi</span>
                                     </div>
                                 </Link>
@@ -220,19 +220,10 @@ const Navbar = ({ currencySlot }: NavbarProps) => {
 
                 {user && (
                     <Link
-                        href={"/contracts"}
-                        className={pathname?.startsWith("/contracts") ? styles.activeNavLink : ""}
-                    >
-                        SÖZLEŞME
-                    </Link>
-                )}
-
-                {user && (
-                    <Link
                         href={"/mail"}
                         className={pathname?.startsWith("/mail") ? styles.activeNavLink : ""}
                     >
-                        EMAILS
+                        E-POSTA
                     </Link>
                 )}
                 {user && (
@@ -307,7 +298,7 @@ const Navbar = ({ currencySlot }: NavbarProps) => {
                             onClick={() => setIsMobileMenuOpen(false)}
                         >
                             <MdHome size={18} className={styles.mobileLinkIcon} />
-                            <span>HOME</span>
+                            <span>ANA SAYFA</span>
                         </Link>
                         {user && (
                             <Link
@@ -316,7 +307,7 @@ const Navbar = ({ currencySlot }: NavbarProps) => {
                                 onClick={() => setIsMobileMenuOpen(false)}
                             >
                                 <MdDashboard size={18} className={styles.mobileLinkIcon} />
-                                <span>DASHBOARD</span>
+                                <span>PANEL</span>
                             </Link>
                         )}
                         {user && (
@@ -326,7 +317,7 @@ const Navbar = ({ currencySlot }: NavbarProps) => {
                                 onClick={() => setIsMobileMenuOpen(false)}
                             >
                                 <MdWorkOutline size={18} className={styles.mobileLinkIcon} />
-                                <span>PROJECTS</span>
+                                <span>PROJELER</span>
                             </Link>
                         )}
                         {user && (
@@ -336,7 +327,7 @@ const Navbar = ({ currencySlot }: NavbarProps) => {
                                 onClick={() => setIsMobileMenuOpen(false)}
                             >
                                 <MdAttachMoney size={18} className={styles.mobileLinkIcon} />
-                                <span>FINANCE</span>
+                                <span>FİNANS</span>
                             </Link>
                         )}
                         {/* {user && (
@@ -346,20 +337,20 @@ const Navbar = ({ currencySlot }: NavbarProps) => {
                                 onClick={() => setIsMobileMenuOpen(false)}
                             >
                                 <BsPiggyBank size={18} className={styles.mobileLinkIcon} />
-                                <span>INVESTMENT</span>
+                                <span>YATIRIM</span>
                             </Link>
                         )} */}
                         {user && (
                             <div className={styles.mobileCollapsibleWrapper}>
                                 <button
                                     type="button"
-                                    className={`${styles.mobileNavLink} ${styles.mobileCollapsibleTrigger} ${pathname?.startsWith("/proposals") || pathname?.startsWith("/invoice") ? styles.activeMobileLink : ""
+                                    className={`${styles.mobileNavLink} ${styles.mobileCollapsibleTrigger} ${pathname?.startsWith("/proposals") || pathname?.startsWith("/invoice") || pathname?.startsWith("/contracts") ? styles.activeMobileLink : ""
                                         }`}
                                     onClick={() => setIsMobileproposalsOpen((prev) => !prev)}
                                 >
                                     <div className={styles.mobileCollapsibleTitle}>
                                         <TbFileInvoice size={18} className={styles.mobileLinkIcon} />
-                                        <span>PROPOSALS</span>
+                                        <span>BELGELER</span>
                                     </div>
                                     <FaChevronDown
                                         size={11}
@@ -377,7 +368,7 @@ const Navbar = ({ currencySlot }: NavbarProps) => {
                                             onClick={() => setIsMobileMenuOpen(false)}
                                         >
                                             <TbCalculator size={16} />
-                                            <span>Proposal Calculator</span>
+                                            <span>Teklif Hesaplayıcı</span>
                                         </Link>
                                         <Link
                                             href="/proposals"
@@ -386,7 +377,7 @@ const Navbar = ({ currencySlot }: NavbarProps) => {
                                             onClick={() => setIsMobileMenuOpen(false)}
                                         >
                                             <TbFileInvoice size={16} />
-                                            <span>Proposal Builder</span>
+                                            <span>Teklif Oluşturucu</span>
                                         </Link>
                                         <Link
                                             href="/contracts"
@@ -395,22 +386,11 @@ const Navbar = ({ currencySlot }: NavbarProps) => {
                                             onClick={() => setIsMobileMenuOpen(false)}
                                         >
                                             <TbFileCertificate size={16} />
-                                            <span>Sözleşme</span>
+                                            <span>Sözleşme Oluşturucu</span>
                                         </Link>
                                     </div>
                                 )}
                             </div>
-                        )}
-
-                        {user && (
-                            <Link
-                                href={"/contracts"}
-                                className={`${styles.mobileNavLink} ${pathname?.startsWith("/contracts") ? styles.activeMobileLink : ""}`}
-                                onClick={() => setIsMobileMenuOpen(false)}
-                            >
-                                <TbFileCertificate size={18} className={styles.mobileLinkIcon} />
-                                <span>SÖZLEŞME</span>
-                            </Link>
                         )}
 
                         {user && (
@@ -420,7 +400,7 @@ const Navbar = ({ currencySlot }: NavbarProps) => {
                                 onClick={() => setIsMobileMenuOpen(false)}
                             >
                                 <MdMailOutline size={18} className={styles.mobileLinkIcon} />
-                                <span>EMAILS</span>
+                                <span>E-POSTA</span>
                             </Link>
                         )}
                         {user && (

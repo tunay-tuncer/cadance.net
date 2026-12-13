@@ -146,7 +146,7 @@ const NotesCard = () => {
             clearTimeout(existingTimer);
         }
 
-        let message = ok ? "Copied" : "Copy failed";
+        let message = ok ? "Kopyalandı" : "Kopyalanamadı";
         if (message === lastAnnouncementRef.current) {
             message += "\u00A0";
         }
@@ -174,9 +174,9 @@ const NotesCard = () => {
             {/* HEADER */}
             <div className={styles.headerArea}>
                 <div className={styles.titleWrapper}>
-                    <h3 className={styles.sectionTitle}>Sticky Notes</h3>
+                    <h3 className={styles.sectionTitle}>Yapışkan Notlar</h3>
                     <span className={styles.noteCounter}>
-                        {loading ? "..." : `${notes.length} notes`}
+                        {loading ? "..." : `${notes.length} not`}
                     </span>
                 </div>
                 <button
@@ -186,7 +186,7 @@ const NotesCard = () => {
                     disabled={!user}
                 >
                     <HiOutlinePlus className={styles.btnIcon} />
-                    <span>New Note</span>
+                    <span>Yeni Not</span>
                 </button>
             </div>
 
@@ -194,7 +194,7 @@ const NotesCard = () => {
             {isAdding && (
                 <div className={styles.addForm}>
                     <textarea
-                        placeholder="Write a quick thought, dimension, or memo..."
+                        placeholder="Hızlı bir not, ölçü veya hatırlatma yazın..."
                         className={styles.noteTextarea}
                         value={newNote}
                         onChange={(e) => setNewNote(e.target.value)}
@@ -210,14 +210,14 @@ const NotesCard = () => {
                                 setNewNote("");
                             }}
                         >
-                            Cancel
+                            İptal
                         </button>
                         <button
                             type="button"
                             className={styles.saveBtn}
                             onClick={handleAddNote}
                         >
-                            Pin Note
+                            Notu Sabitle
                         </button>
                     </div>
                 </div>
@@ -227,7 +227,7 @@ const NotesCard = () => {
             <div className={styles.notesGrid}>
                 {notes.length === 0 && !loading ? (
                     <div className={styles.emptyState}>
-                        <p>No sticky notes yet. Pin your first studio thought!</p>
+                        <p>Henüz yapışkan not yok. İlk notunuzu sabitleyin!</p>
                     </div>
                 ) : (
                     notes.map((item) => (
@@ -257,7 +257,7 @@ const NotesCard = () => {
                                             type="button"
                                             className={styles.iconActionBtn}
                                             onClick={handleCancelEdit}
-                                            title="Cancel"
+                                            title="İptal"
                                         >
                                             <HiOutlineXMark />
                                         </button>
@@ -265,7 +265,7 @@ const NotesCard = () => {
                                             type="button"
                                             className={`${styles.iconActionBtn} ${styles.confirmEditBtn}`}
                                             onClick={() => handleSaveEdit(item.id)}
-                                            title="Save"
+                                            title="Kaydet"
                                         >
                                             <HiOutlineCheck />
                                         </button>
@@ -286,13 +286,13 @@ const NotesCard = () => {
                                                     type="button"
                                                     className={`${styles.cardActionBtn} ${styles.copyBtn} ${copyStatusById[item.id]?.status === "copied" ? styles.copyBtnCopied : ""} ${copyStatusById[item.id]?.status === "failed" ? styles.copyBtnFailed : ""}`}
                                                     onClick={() => handleCopyNote(item)}
-                                                    aria-label="Copy note to clipboard"
+                                                    aria-label="Notu panoya kopyala"
                                                     title={
                                                         copyStatusById[item.id]?.status === "copied"
-                                                            ? "Copied"
+                                                            ? "Kopyalandı"
                                                             : copyStatusById[item.id]?.status === "failed"
-                                                                ? "Copy failed"
-                                                                : "Copy note"
+                                                                ? "Kopyalanamadı"
+                                                                : "Notu kopyala"
                                                     }
                                                     data-copied={copyStatusById[item.id]?.status === "copied" ? "" : undefined}
                                                     data-failed={copyStatusById[item.id]?.status === "failed" ? "" : undefined}
@@ -314,8 +314,8 @@ const NotesCard = () => {
                                                 type="button"
                                                 className={styles.cardActionBtn}
                                                 onClick={() => handleStartEdit(item)}
-                                                aria-label="Edit note"
-                                                title="Edit note"
+                                                aria-label="Notu düzenle"
+                                                title="Notu düzenle"
                                             >
                                                 <HiOutlinePencilSquare aria-hidden="true" />
                                             </button>
@@ -323,8 +323,8 @@ const NotesCard = () => {
                                                 type="button"
                                                 className={`${styles.cardActionBtn} ${styles.deleteBtn}`}
                                                 onClick={() => handleDeleteNote(item.id)}
-                                                aria-label="Delete note"
-                                                title="Delete note"
+                                                aria-label="Notu sil"
+                                                title="Notu sil"
                                             >
                                                 <HiOutlineTrash aria-hidden="true" />
                                             </button>

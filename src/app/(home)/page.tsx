@@ -6,8 +6,8 @@ import AuthCtaButton from "@/components/AuthCtaButton/AuthCtaButton";
 export default function Home() {
   return (
     <section className={styles.mainContainer}>
-      <h1><span>Welcome to </span>Cadance Dashboard</h1>
-      <p className={styles.redirectText}>If you are a client and somehow end up here let us redirect you to our <a href="https://cadancestudio.com">main website</a></p>
+      <h1><span>Hoş Geldiniz — </span>Cadance Panel</h1>
+      <p className={styles.redirectText}>Müşterimizseniz ve yanlışlıkla bu sayfaya ulaştıysanız sizi <a href="https://cadancestudio.com">ana web sitemize</a> yönlendirelim.</p>
 
       <AuthCtaButton />
     </section>

@@ -74,16 +74,16 @@ const ShoppingCard = () => {
     return (
         <BaseCard className={styles.purchaseCardContainer}>
             <div className={styles.headerArea}>
-                <h3 className={styles.sectionTitle}>Purchase</h3>
+                <h3 className={styles.sectionTitle}>Alınacaklar</h3>
                 <span className={styles.purchaseCounter}>
-                    {loading ? "..." : `${unFinishedPurchase.length} remaining`}
+                    {loading ? "..." : `${unFinishedPurchase.length} kaldı`}
                 </span>
             </div>
 
             <div className={styles.inputContainer}>
                 <input
                     type="text"
-                    placeholder="Add a new personal task..."
+                    placeholder="Yeni alınacak ekle..."
                     className={styles.purchaseInput}
                     value={newPurchaseText}
                     onChange={(e) => setNewPurchaseText(e.target.value)}
@@ -95,7 +95,7 @@ const ShoppingCard = () => {
             <div className={styles.listContainer}>
                 {/* Unfinished Tasks */}
                 <div className={styles.unfinishedPurchaseContainer}>
-                    <span className={styles.groupLabel}>PURCHASE</span>
+                    <span className={styles.groupLabel}>ALINACAKLAR</span>
                     <ul className={styles.purchaseList}>
                         {unFinishedPurchase.map((item) => (
                             <li
@@ -118,7 +118,7 @@ const ShoppingCard = () => {
                 {/* Finished Tasks */}
                 {finishedPurchase.length > 0 && (
                     <div className={styles.finishedTodoContainer}>
-                        <span className={styles.groupLabel}>Completed</span>
+                        <span className={styles.groupLabel}>Tamamlananlar</span>
                         <ul className={styles.purchaseList}>
                             {finishedPurchase.map((item) => (
                                 <li

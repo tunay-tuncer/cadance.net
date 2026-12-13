@@ -47,7 +47,7 @@ export default function CustomSelect({
     options,
     value,
     onChange,
-    placeholder = 'Select an option',
+    placeholder = 'Seçenek seçin',
     icon,
     compact = false,
     disabled = false,
@@ -55,7 +55,7 @@ export default function CustomSelect({
     triggerClassName = '',
     accentColor,
     menuMinWidth = 170,
-    emptyText = 'No options available',
+    emptyText = 'Seçenek bulunamadı',
 }: CustomSelectProps) {
     const [isOpen, setIsOpen] = useState(false);
     const [highlightedIndex, setHighlightedIndex] = useState<number>(-1);

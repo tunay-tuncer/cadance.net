@@ -61,7 +61,7 @@ export default function DeleteProjectModal({
                     className={styles.closeButton}
                     onClick={onClose}
                     disabled={isDeleting}
-                    aria-label="Close dialog"
+                    aria-label="Pencereyi kapat"
                 >
                     <MdClose size={18} />
                 </button>
@@ -74,11 +74,10 @@ export default function DeleteProjectModal({
 
                     <div className={styles.titleArea}>
                         <h3 id="delete-project-title" className={styles.modalTitle}>
-                            Delete Project?
+                            Projeyi Sil?
                         </h3>
                         <p id="delete-project-desc" className={styles.modalDescription}>
-                            Are you sure you want to delete{' '}
-                            <span className={styles.projectNameHighlight}>&ldquo;{project.name}&rdquo;</span>?
+                            <span className={styles.projectNameHighlight}>&ldquo;{project.name}&rdquo;</span> projesini silmek istediğinize emin misiniz?
                         </p>
                     </div>
 
@@ -107,19 +106,19 @@ export default function DeleteProjectModal({
 
                         <div className={styles.previewStatsRow}>
                             <div className={styles.previewStatItem}>
-                                <span>Agreed:</span>
+                                <span>Anlaşılan:</span>
                                 <span className={styles.previewStatValue}>
                                     {formatCurrency(project.agreedPayment)}
                                 </span>
                             </div>
                             <div className={styles.previewStatItem}>
-                                <span>Received:</span>
+                                <span>Alınan:</span>
                                 <span className={styles.previewStatValue} style={{ color: '#34d399' }}>
                                     {formatCurrency(project.totalMoneyReceived)}
                                 </span>
                             </div>
                             <div className={styles.previewStatItem}>
-                                <span>Spent:</span>
+                                <span>Harcanan:</span>
                                 <span className={styles.previewStatValue} style={{ color: '#f87171' }}>
                                     {formatCurrency(project.totalMoneySpent)}
                                 </span>
@@ -128,7 +127,7 @@ export default function DeleteProjectModal({
                     </div>
 
                     <div className={styles.warningNotice}>
-                        <span>⚠️ This action cannot be undone. All project notes, tasks, saved proposals, and cost calculations will be permanently deleted. Existing entries in the Finances ledger will be preserved.</span>
+                        <span>⚠️ Bu işlem geri alınamaz. Bu projeye ait tüm notlar, görevler, kayıtlı teklifler ve maliyet hesapları kalıcı olarak silinecektir. Finans defterindeki mevcut kayıtlar korunacaktır.</span>
                     </div>
                 </div>
 
@@ -140,7 +139,7 @@ export default function DeleteProjectModal({
                         onClick={onClose}
                         disabled={isDeleting}
                     >
-                        Cancel
+                        İptal
                     </button>
                     <button
                         type="button"
@@ -150,7 +149,7 @@ export default function DeleteProjectModal({
                         autoFocus
                     >
                         <MdDelete size={16} />
-                        <span>{isDeleting ? 'Deleting...' : 'Delete Project'}</span>
+                        <span>{isDeleting ? 'Siliniyor...' : 'Projeyi Sil'}</span>
                     </button>
                 </div>
             </div>

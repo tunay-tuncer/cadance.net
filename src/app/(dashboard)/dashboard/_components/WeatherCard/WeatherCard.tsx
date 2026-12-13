@@ -5,6 +5,7 @@ import { useProjectContext } from '@/context/ProjectContext';
 import BaseCard from '@/components/ui/BaseCard/BaseCard';
 import styles from './WeatherCard.module.css';
 import { format, parseISO, isSameDay } from 'date-fns';
+import { tr } from 'date-fns/locale';
 
 import {
     WiDaySunny,
@@ -125,9 +126,9 @@ export default function WeatherCardClient() {
         try {
             const parsed = parseISO(selectedDate);
             if (isSameDay(parsed, new Date())) {
-                return `Today (${format(parsed, 'MMM d')})`;
+                return `Bugün (${format(parsed, 'd MMM', { locale: tr })})`;
             }
-            return format(parsed, 'EEE, MMM d');
+            return format(parsed, 'd MMM, EEE', { locale: tr });
         } catch {
             return selectedDate;
         }
@@ -155,7 +156,7 @@ export default function WeatherCardClient() {
                     <span className={styles.degreeSymbol}>°C</span>
                 </div>
                 <span className={styles.feelsLike}>
-                    {loading ? 'Updating...' : `Feels like ${Math.round(currentWeather.feels_like)}°C`}
+                    {loading ? 'Güncelleniyor...' : `Hissedilen ${Math.round(currentWeather.feels_like)}°C`}
                 </span>
             </div>
 
@@ -166,7 +167,7 @@ export default function WeatherCardClient() {
                 <div className={styles.detailItem}>
                     <WiHumidity className={styles.detailIcon} />
                     <div className={styles.detailText}>
-                        <span className={styles.detailLabel}>Humidity</span>
+                        <span className={styles.detailLabel}>Nem</span>
                         <span className={styles.detailValue}>%{Math.round(currentWeather.humidity)}</span>
                     </div>
                 </div>
@@ -174,7 +175,7 @@ export default function WeatherCardClient() {
                 <div className={styles.detailItem}>
                     <WiStrongWind className={styles.detailIcon} />
                     <div className={styles.detailText}>
-                        <span className={styles.detailLabel}>Wind</span>
+                        <span className={styles.detailLabel}>Rüzgar</span>
                         <span className={styles.detailValue}>{Math.round(currentWeather.wind_speed)} m/s</span>
                     </div>
                 </div>

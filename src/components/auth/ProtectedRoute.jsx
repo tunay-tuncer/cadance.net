@@ -19,7 +19,7 @@ export function ProtectedRoute({ children }) {
     if (loading) {
         return (
             <div style={{ display: 'grid', placeItems: 'center', minHeight: '100vh' }}>
-                <p>Loading...</p>
+                <p>Yükleniyor...</p>
             </div>
         );
     }

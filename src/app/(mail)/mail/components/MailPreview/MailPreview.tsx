@@ -103,7 +103,7 @@ export default function MailPreview({
                             className={`${styles.deviceBtn} ${viewport === 'desktop' ? styles.deviceBtnActive : ''}`}
                             onClick={() => setViewport('desktop')}
                             title="Masaüstü Görünüm (600px)"
-                            aria-label="Desktop view"
+                            aria-label="Masaüstü görünüm"
                         >
                             <MdDesktopMac />
                         </button>
@@ -113,7 +113,7 @@ export default function MailPreview({
                             className={`${styles.deviceBtn} ${viewport === 'tablet' ? styles.deviceBtnActive : ''}`}
                             onClick={() => setViewport('tablet')}
                             title="Tablet Görünüm (480px)"
-                            aria-label="Tablet view"
+                            aria-label="Tablet görünüm"
                         >
                             <MdTabletMac />
                         </button>
@@ -123,7 +123,7 @@ export default function MailPreview({
                             className={`${styles.deviceBtn} ${viewport === 'mobile' ? styles.deviceBtnActive : ''}`}
                             onClick={() => setViewport('mobile')}
                             title="Mobil Görünüm (375px)"
-                            aria-label="Mobile view"
+                            aria-label="Mobil görünüm"
                         >
                             <MdPhoneIphone />
                         </button>
@@ -133,7 +133,7 @@ export default function MailPreview({
                             className={`${styles.deviceBtn} ${viewport === 'fluid' ? styles.deviceBtnActive : ''}`}
                             onClick={() => setViewport('fluid')}
                             title="Akışkan Görünüm (100%)"
-                            aria-label="Fluid view"
+                            aria-label="Akışkan görünüm"
                         >
                             <MdFitScreen />
                         </button>
@@ -146,7 +146,7 @@ export default function MailPreview({
                             className={styles.deviceBtn}
                             onClick={() => setZoomLevel((z) => Math.max(z - 10, 70))}
                             title="Uzaklaştır"
-                            aria-label="Zoom out"
+                            aria-label="Uzaklaştır"
                         >
                             <MdZoomOut />
                         </button>
@@ -158,7 +158,7 @@ export default function MailPreview({
                             className={styles.deviceBtn}
                             onClick={() => setZoomLevel((z) => Math.min(z + 10, 130))}
                             title="Yakınlaştır"
-                            aria-label="Zoom in"
+                            aria-label="Yakınlaştır"
                         >
                             <MdZoomIn />
                         </button>
@@ -203,7 +203,7 @@ export default function MailPreview({
                         <iframe
                             ref={iframeRef}
                             srcDoc={htmlContent}
-                            title="Cadance Email Live Preview"
+                            title="Cadance Canlı E-Posta Önizleme"
                             sandbox="allow-same-origin"
                             className={styles.previewIframe}
                         />
@@ -211,7 +211,7 @@ export default function MailPreview({
                 ) : (
                     <div className={styles.codeViewContainer}>
                         <div className={styles.codeViewHeader}>
-                            <span className={styles.codeViewTitle}>Duyarlı Email HTML Kodu (Tüm İstemcilerle Uyumlu)</span>
+                            <span className={styles.codeViewTitle}>Duyarlı E-Posta HTML Kodu (Tüm İstemcilerle Uyumlu)</span>
                             <button
                                 type="button"
                                 onClick={onCopyHtml}

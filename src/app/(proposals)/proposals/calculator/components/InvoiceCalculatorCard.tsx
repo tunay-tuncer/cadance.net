@@ -1209,13 +1209,12 @@ export default function InvoiceCalculatorCard() {
                 typeof document !== "undefined" &&
                 createPortal(
                     <div
-                        className={`${styles.exportToast} ${
-                            exportNotice.type === "error"
+                        className={`${styles.exportToast} ${exportNotice.type === "error"
                                 ? styles.exportNoticeError
                                 : exportNotice.type === "info"
                                     ? styles.exportNoticeInfo
                                     : styles.exportNoticeSuccess
-                        }`}
+                            }`}
                         role="status"
                         aria-live="polite"
                     >
@@ -1271,7 +1270,7 @@ export default function InvoiceCalculatorCard() {
             <div className={styles.headerArea}>
                 <div className={styles.titleWrapper}>
                     <TbCalculator className={styles.headerIcon} />
-                    <h1 className={styles.sectionTitle}>Proposal Calculator</h1>
+                    <h1 className={styles.sectionTitle}>Teklif Hesaplayıcı</h1>
                     <span className={styles.itemCountBadge}>
                         {workItems.length} İş Kalemi
                     </span>
@@ -1746,20 +1745,20 @@ export default function InvoiceCalculatorCard() {
                                                 <span className={styles.previewProfitPrice}>
                                                     {distributableProfit > 0 || roundUpStep > 0
                                                         ? `~${formatCurrency(
-                                                              roundUpAmount(
-                                                                  Math.max(0, parseTurkishNumber(newRawCost) || 0) +
-                                                                      (distributableProfit > 0
-                                                                          ? totalRawCost > 0
-                                                                              ? Math.round(
-                                                                                    distributableProfit *
-                                                                                        (Math.max(0, parseTurkishNumber(newRawCost) || 0) /
-                                                                                            (totalRawCost + Math.max(0, parseTurkishNumber(newRawCost) || 0)))
-                                                                                )
-                                                                              : distributableProfit
-                                                                          : 0),
-                                                                  roundUpStep
-                                                              )
-                                                          )}`
+                                                            roundUpAmount(
+                                                                Math.max(0, parseTurkishNumber(newRawCost) || 0) +
+                                                                (distributableProfit > 0
+                                                                    ? totalRawCost > 0
+                                                                        ? Math.round(
+                                                                            distributableProfit *
+                                                                            (Math.max(0, parseTurkishNumber(newRawCost) || 0) /
+                                                                                (totalRawCost + Math.max(0, parseTurkishNumber(newRawCost) || 0)))
+                                                                        )
+                                                                        : distributableProfit
+                                                                    : 0),
+                                                                roundUpStep
+                                                            )
+                                                        )}`
                                                         : "—"}
                                                 </span>
                                             )}
@@ -1891,20 +1890,20 @@ export default function InvoiceCalculatorCard() {
                                                             <span className={styles.previewProfitPrice}>
                                                                 {distributableProfit > 0 || roundUpStep > 0
                                                                     ? `~${formatCurrency(
-                                                                          roundUpAmount(
-                                                                              Math.max(0, parseTurkishNumber(editRawCost) || 0) +
-                                                                                  (distributableProfit > 0
-                                                                                      ? totalRawCost > 0
-                                                                                          ? Math.round(
-                                                                                                distributableProfit *
-                                                                                                    (Math.max(0, parseTurkishNumber(editRawCost) || 0) /
-                                                                                                        totalRawCost)
-                                                                                            )
-                                                                                          : distributableProfit
-                                                                                      : 0),
-                                                                              roundUpStep
-                                                                          )
-                                                                      )}`
+                                                                        roundUpAmount(
+                                                                            Math.max(0, parseTurkishNumber(editRawCost) || 0) +
+                                                                            (distributableProfit > 0
+                                                                                ? totalRawCost > 0
+                                                                                    ? Math.round(
+                                                                                        distributableProfit *
+                                                                                        (Math.max(0, parseTurkishNumber(editRawCost) || 0) /
+                                                                                            totalRawCost)
+                                                                                    )
+                                                                                    : distributableProfit
+                                                                                : 0),
+                                                                            roundUpStep
+                                                                        )
+                                                                    )}`
                                                                     : "—"}
                                                             </span>
                                                         )}

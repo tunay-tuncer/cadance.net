@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import { format, parseISO } from "date-fns";
+import { tr } from "date-fns/locale";
 import { ProjectItem } from "@/lib/fireabase/projectService";
 import {
     MdEdit,
@@ -32,6 +33,60 @@ interface TableRowProps {
 const formatCurrency = (amount: number): string => {
     const absFormatted = Math.abs(Math.round(amount)).toLocaleString("tr-TR");
     return `₺${absFormatted}`;
+};
+
+const PROJECT_TYPE_LABEL_TR: Record<string, string> = {
+    Renovation: "Tadilat",
+    Drawing: "Çizim",
+    Modelling: "Modelleme",
+};
+
+const getTransactionTypeLabel = (val: string) => {
+    const lower = (val || "").toLowerCase();
+    if (lower === "income") return "Gelir";
+    if (lower === "expense") return "Gider";
+    return val;
+};
+
+const getCategoryLabel = (val: string) => {
+    switch (val) {
+        case "Project":
+            return "Proje";
+        case "Tunay Salary":
+        case "TunaySalary":
+            return "Tunay Maaş";
+        case "Gökcan Salary":
+        case "GökcanSalary":
+            return "Gökcan Maaş";
+        case "Payment":
+            return "Ödeme";
+        case "General":
+            return "Genel";
+        default:
+            return val;
+    }
+};
+
+const getPaymentMethodLabel = (val: string) => {
+    switch (val) {
+        case "Bank Transfer":
+            return "Banka Havalesi";
+        case "Credit Card":
+            return "Kredi Kartı";
+        case "Cash":
+            return "Nakit";
+        default:
+            return val;
+    }
+};
+
+const getStatusLabel = (val: string) => {
+    const lower = (val || "").toLowerCase();
+    if (lower === "completed") return "Tamamlandı";
+    if (lower === "pending") return "Beklemede";
+    if (lower === "cancelled") return "İptal Edildi";
+    if (lower === "failed") return "Başarısız";
+    return val;
 };
 
 const TableRow: React.FC<TableRowProps> = ({
@@ -153,7 +208,7 @@ const TableRow: React.FC<TableRowProps> = ({
     const formattedDate = (() => {
         if (!item?.date) return "-";
         try {
-            return format(parseISO(item.date), "MMM d, yyyy");
+            return format(parseISO(item.date), "d MMM yyyy", { locale: tr });
         } catch {
             return item.date;
         }
@@ -194,50 +249,50 @@ const TableRow: React.FC<TableRowProps> = ({
     const transactionTypeOptions: SelectOption[] = [
         {
             value: "Income",
-            label: "Income",
+            label: "Gelir",
             icon: <MdTrendingUp size={14} />,
             textColor: "#4ade80",
         },
         {
             value: "Expense",
-            label: "Expense",
+            label: "Gider",
             icon: <MdTrendingDown size={14} />,
             textColor: "#f87171",
         },
     ];
 
     const categoryOptions: SelectOption[] = [
-        { value: "Project", label: "Project" },
-        { value: "Tunay Salary", label: "Tunay Salary" },
-        { value: "Gökcan Salary", label: "Gökcan Salary" },
-        { value: "Payment", label: "Payment" },
+        { value: "Project", label: "Proje" },
+        { value: "Tunay Salary", label: "Tunay Maaş" },
+        { value: "Gökcan Salary", label: "Gökcan Maaş" },
+        { value: "Payment", label: "Ödeme" },
         ...(catagory &&
         !["Project", "Tunay Salary", "TunaySalary", "Gökcan Salary", "GökcanSalary", "Payment"].includes(
             catagory
         )
-            ? [{ value: catagory, label: catagory }]
+            ? [{ value: catagory, label: getCategoryLabel(catagory) }]
             : []),
     ];
 
     const projectOptions: SelectOption[] = projects.map((proj) => ({
         value: proj.name,
         label: proj.name,
-        badge: proj.type,
+        badge: proj.type ? PROJECT_TYPE_LABEL_TR[proj.type] || proj.type : undefined,
     }));
 
     const paymentMethodOptions: SelectOption[] = [
-        { value: "Bank Transfer", label: "Bank Transfer" },
-        { value: "Credit Card", label: "Credit Card" },
-        { value: "Cash", label: "Cash" },
+        { value: "Bank Transfer", label: "Banka Havalesi" },
+        { value: "Credit Card", label: "Kredi Kartı" },
+        { value: "Cash", label: "Nakit" },
         ...(paymentMethod && !["Bank Transfer", "Credit Card", "Cash"].includes(paymentMethod)
-            ? [{ value: paymentMethod, label: paymentMethod }]
+            ? [{ value: paymentMethod, label: getPaymentMethodLabel(paymentMethod) }]
             : []),
     ];
 
     const statusOptions: SelectOption[] = [
-        { value: "Completed", label: "Completed", dotColor: "#34d399", textColor: "#34d399" },
-        { value: "Pending", label: "Pending", dotColor: "#fbbf24", textColor: "#fbbf24" },
-        { value: "Cancelled", label: "Cancelled", dotColor: "#f87171", textColor: "#f87171" },
+        { value: "Completed", label: "Tamamlandı", dotColor: "#34d399", textColor: "#34d399" },
+        { value: "Pending", label: "Beklemede", dotColor: "#fbbf24", textColor: "#fbbf24" },
+        { value: "Cancelled", label: "İptal Edildi", dotColor: "#f87171", textColor: "#f87171" },
     ];
 
     // EDIT / NEW ROW VIEW
@@ -260,7 +315,7 @@ const TableRow: React.FC<TableRowProps> = ({
                             value={transactionType}
                             onChange={setTransactionType}
                             options={transactionTypeOptions}
-                            ariaLabel="Transaction type"
+                            ariaLabel="İşlem türü"
                             disabled={saving}
                             compact={true}
                             menuMinWidth={135}
@@ -275,7 +330,7 @@ const TableRow: React.FC<TableRowProps> = ({
                             value={catagory}
                             onChange={handleCategoryChange}
                             options={categoryOptions}
-                            ariaLabel="Category"
+                            ariaLabel="Kategori"
                             disabled={saving}
                             compact={true}
                             menuMinWidth={155}
@@ -293,11 +348,11 @@ const TableRow: React.FC<TableRowProps> = ({
                                 options={projectOptions}
                                 placeholder={
                                     projects.length === 0
-                                        ? "No projects available"
-                                        : "Select a project..."
+                                        ? "Proje bulunamadı"
+                                        : "Proje seçin..."
                                 }
-                                emptyText="No projects available"
-                                ariaLabel="Linked project"
+                                emptyText="Proje bulunamadı"
+                                ariaLabel="Bağlı proje"
                                 disabled={saving || projects.length === 0}
                                 compact={true}
                                 menuMinWidth={220}
@@ -306,7 +361,7 @@ const TableRow: React.FC<TableRowProps> = ({
                     ) : (
                         <input
                             type="text"
-                            placeholder="Description..."
+                            placeholder="Açıklama..."
                             className={styles.rowInput}
                             value={explanation}
                             onChange={(e) => setExplanation(e.target.value)}
@@ -356,7 +411,7 @@ const TableRow: React.FC<TableRowProps> = ({
                             value={paymentMethod}
                             onChange={setPaymentMethod}
                             options={paymentMethodOptions}
-                            ariaLabel="Payment method"
+                            ariaLabel="Ödeme yöntemi"
                             disabled={saving}
                             compact={true}
                             menuMinWidth={150}
@@ -371,7 +426,7 @@ const TableRow: React.FC<TableRowProps> = ({
                             value={status}
                             onChange={setStatus}
                             options={statusOptions}
-                            ariaLabel="Transaction status"
+                            ariaLabel="İşlem durumu"
                             disabled={saving}
                             compact={true}
                             menuMinWidth={140}
@@ -398,8 +453,8 @@ const TableRow: React.FC<TableRowProps> = ({
                             className={styles.actionSaveBtn}
                             onClick={handleSave}
                             disabled={saving}
-                            title="Save"
-                            aria-label="Save row"
+                            title="Kaydet"
+                            aria-label="Satırı kaydet"
                         >
                             <MdCheck />
                         </button>
@@ -408,8 +463,8 @@ const TableRow: React.FC<TableRowProps> = ({
                             className={styles.actionCancelBtn}
                             onClick={handleCancel}
                             disabled={saving}
-                            title="Cancel"
-                            aria-label="Cancel editing"
+                            title="İptal"
+                            aria-label="Düzenlemeyi iptal et"
                         >
                             <MdClose />
                         </button>
@@ -441,25 +496,21 @@ const TableRow: React.FC<TableRowProps> = ({
                     ) : (
                         <MdTrendingDown className={styles.typeBadgeIcon} />
                     )}
-                    <span>{item.transactionType}</span>
+                    <span>{getTransactionTypeLabel(item.transactionType)}</span>
                 </span>
             </td>
 
             {/* 3. Catagory */}
             <td className={styles.tableRowItem}>
                 <span className={styles.categoryBadge}>
-                    {item.catagory === "TunaySalary"
-                        ? "Tunay Salary"
-                        : item.catagory === "GökcanSalary"
-                            ? "Gökcan Salary"
-                            : item.catagory}
+                    {getCategoryLabel(item.catagory)}
                 </span>
             </td>
 
             {/* 4. Explanation */}
             <td className={styles.tableRowItem}>
                 <span className={styles.explanationText} title={item.explanation}>
-                    {item.explanation || <span className={styles.mutedPlaceholder}>No description</span>}
+                    {item.explanation || <span className={styles.mutedPlaceholder}>Açıklama yok</span>}
                 </span>
             </td>
 
@@ -483,14 +534,14 @@ const TableRow: React.FC<TableRowProps> = ({
 
             {/* 7. Payment Method */}
             <td className={styles.tableRowItem}>
-                <span className={styles.paymentMethodBadge}>{item.paymentMethod}</span>
+                <span className={styles.paymentMethodBadge}>{getPaymentMethodLabel(item.paymentMethod)}</span>
             </td>
 
             {/* 8. Status */}
             <td className={styles.tableRowItem}>
                 <span className={`${styles.statusBadge} ${getStatusClass(item.status)}`}>
                     <span className={styles.statusDot} />
-                    <span>{item.status}</span>
+                    <span>{getStatusLabel(item.status)}</span>
                 </span>
             </td>
 
@@ -512,8 +563,8 @@ const TableRow: React.FC<TableRowProps> = ({
                         type="button"
                         className={styles.actionEditBtn}
                         onClick={() => setIsEditing(true)}
-                        title="Edit record"
-                        aria-label="Edit record"
+                        title="Kaydı düzenle"
+                        aria-label="Kaydı düzenle"
                     >
                         <MdEdit />
                     </button>
@@ -522,8 +573,8 @@ const TableRow: React.FC<TableRowProps> = ({
                         className={styles.actionDuplicateBtn}
                         onClick={handleDuplicate}
                         disabled={duplicating}
-                        title="Duplicate record"
-                        aria-label="Duplicate record"
+                        title="Kaydı çoğalt"
+                        aria-label="Kaydı çoğalt"
                     >
                         <MdContentCopy />
                     </button>
@@ -531,8 +582,8 @@ const TableRow: React.FC<TableRowProps> = ({
                         type="button"
                         className={styles.actionDeleteBtn}
                         onClick={() => onDelete && onDelete(item.id)}
-                        title="Delete record"
-                        aria-label="Delete record"
+                        title="Kaydı sil"
+                        aria-label="Kaydı sil"
                     >
                         <MdDelete />
                     </button>

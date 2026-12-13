@@ -31,20 +31,20 @@ export default function DashboardCarousel() {
             <div className={styles.topControlBar}>
                 <div className={styles.pageIndicator}>
                     <span className={styles.viewBadge}>
-                        {currentPage === 0 ? "Daily Operations" : "Studio Workspace"}
+                        {currentPage === 0 ? "Günlük İşler" : "Stüdyo Alanı"}
                     </span>
                     <div className={styles.dotGroup}>
                         <button
                             type="button"
                             className={`${styles.dot} ${currentPage === 0 ? styles.activeDot : ""}`}
                             onClick={() => goToPage(0)}
-                            aria-label="Daily Operations Sayfasına Git"
+                            aria-label="Günlük İşler Sayfasına Git"
                         />
                         <button
                             type="button"
                             className={`${styles.dot} ${currentPage === 1 ? styles.activeDot : ""}`}
                             onClick={() => goToPage(1)}
-                            aria-label="Studio Workspace Sayfasına Git"
+                            aria-label="Stüdyo Alanı Sayfasına Git"
                         />
                     </div>
                 </div>
@@ -55,9 +55,9 @@ export default function DashboardCarousel() {
                             type="button"
                             className={styles.navButton}
                             onClick={() => goToPage(1)}
-                            aria-label="Studio Workspace Sayfasına Git"
+                            aria-label="Stüdyo Alanı Sayfasına Git"
                         >
-                            <span className={styles.btnText}>Studio Workspace</span>
+                            <span className={styles.btnText}>Stüdyo Alanı</span>
                             <HiArrowRight className={styles.navIcon} />
                         </button>
                     ) : (
@@ -65,10 +65,10 @@ export default function DashboardCarousel() {
                             type="button"
                             className={styles.navButton}
                             onClick={() => goToPage(0)}
-                            aria-label="Daily Operations Sayfasına Dön"
+                            aria-label="Günlük İşler Sayfasına Dön"
                         >
                             <HiArrowLeft className={styles.navIcon} />
-                            <span className={styles.btnText}>Daily Operations</span>
+                            <span className={styles.btnText}>Günlük İşler</span>
                         </button>
                     )}
                 </div>

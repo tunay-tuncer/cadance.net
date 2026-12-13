@@ -31,6 +31,7 @@ import {
     parseISO,
     isValid,
 } from 'date-fns';
+import { tr } from 'date-fns/locale';
 
 // REACT ICONS
 import { FaChevronLeft, FaChevronRight, FaSearch } from "react-icons/fa";
@@ -49,24 +50,24 @@ interface EventTypeOption {
 type DetailPanelMode = 'add' | 'edit' | 'repeat';
 
 const REPEAT_PRESETS: SelectOption[] = [
-    { value: 'weekly_4', label: 'Every week for 4 weeks', subtext: '4 weekly repeats' },
-    { value: 'weekly_8', label: 'Every week for 8 weeks', subtext: '8 weekly repeats' },
-    { value: 'weekly_12', label: 'Every week for 12 weeks', subtext: '12 weekly repeats' },
-    { value: 'biweekly_4', label: 'Every 2 weeks for 8 weeks', subtext: '4 bi-weekly repeats' },
-    { value: 'monthly_3', label: 'Every month for 3 months', subtext: '3 monthly repeats' },
-    { value: 'monthly_6', label: 'Every month for 6 months', subtext: '6 monthly repeats' },
-    { value: 'monthly_12', label: 'Every month for 12 months', subtext: '12 monthly repeats (1 year)' },
-    { value: 'daily_7', label: 'Every day for 7 days', subtext: '7 consecutive days' },
-    { value: 'daily_14', label: 'Every day for 14 days', subtext: '14 consecutive days' },
-    { value: 'yearly_2', label: 'Every year for 2 years', subtext: '2 annual repeats' },
-    { value: 'custom', label: 'Custom schedule...', subtext: 'Configure custom repeat' },
+    { value: 'weekly_4', label: '4 hafta boyunca her hafta', subtext: '4 haftalık tekrar' },
+    { value: 'weekly_8', label: '8 hafta boyunca her hafta', subtext: '8 haftalık tekrar' },
+    { value: 'weekly_12', label: '12 hafta boyunca her hafta', subtext: '12 haftalık tekrar' },
+    { value: 'biweekly_4', label: '8 hafta boyunca 2 haftada bir', subtext: '4 kez (2 haftada bir)' },
+    { value: 'monthly_3', label: '3 ay boyunca her ay', subtext: '3 aylık tekrar' },
+    { value: 'monthly_6', label: '6 ay boyunca her ay', subtext: '6 aylık tekrar' },
+    { value: 'monthly_12', label: '12 ay boyunca her ay', subtext: '12 aylık tekrar (1 yıl)' },
+    { value: 'daily_7', label: '7 gün boyunca her gün', subtext: '7 ardışık gün' },
+    { value: 'daily_14', label: '14 gün boyunca her gün', subtext: '14 ardışık gün' },
+    { value: 'yearly_2', label: '2 yıl boyunca her yıl', subtext: '2 yıllık tekrar' },
+    { value: 'custom', label: 'Özel plan...', subtext: 'Özel tekrar ayarla' },
 ];
 
 const FREQUENCY_OPTIONS: SelectOption[] = [
-    { value: 'daily', label: 'Day(s)' },
-    { value: 'weekly', label: 'Week(s)' },
-    { value: 'monthly', label: 'Month(s)' },
-    { value: 'yearly', label: 'Year(s)' },
+    { value: 'daily', label: 'Gün' },
+    { value: 'weekly', label: 'Hafta' },
+    { value: 'monthly', label: 'Ay' },
+    { value: 'yearly', label: 'Yıl' },
 ];
 
 export default function CalendarCard() {
@@ -129,10 +130,10 @@ export default function CalendarCard() {
     };
 
     const eventTypes: EventTypeOption[] = [
-        { id: "standard", label: "Standard Event", icon: <MdEvent size={16} />, colorId: "9" },
-        { id: "toGo", label: "To Go", icon: <MdDirectionsRun size={16} />, colorId: "5" },
-        { id: "call", label: "Call", icon: <MdCall size={16} />, colorId: "2" },
-        { id: "payment", label: "Payment", icon: <MdPayment size={16} />, colorId: "11" }
+        { id: "standard", label: "Standart Etkinlik", icon: <MdEvent size={16} />, colorId: "9" },
+        { id: "toGo", label: "Gidilecek", icon: <MdDirectionsRun size={16} />, colorId: "5" },
+        { id: "call", label: "Arama", icon: <MdCall size={16} />, colorId: "2" },
+        { id: "payment", label: "Ödeme", icon: <MdPayment size={16} />, colorId: "11" }
     ];
 
     const googleColors: Record<string, string> = {
@@ -375,7 +376,7 @@ export default function CalendarCard() {
                 <div className={styles.detailContainer}>
                     <div className={styles.header}>
                         <h3 className={styles.monthTitle}>
-                            {format(zoomDay, 'eeee, MMMM d, yyyy')}
+                            {format(zoomDay, 'd MMMM yyyy, eeee', { locale: tr })}
                         </h3>
                         <button
                             onClick={() => {
@@ -384,16 +385,16 @@ export default function CalendarCard() {
                             }}
                             className={styles.actionBtn}
                         >
-                            Back to Calendar
+                            Takvime Dön
                         </button>
                     </div>
 
                     <div className={styles.detailViewBody}>
                         {/* LEFT COLUMN: EVENTS LIST */}
                         <div className={styles.detailEventsSection}>
-                            <h4>Events ({events.filter(e => e.date === format(zoomDay, 'yyyy-MM-dd')).length})</h4>
+                            <h4>Etkinlikler ({events.filter(e => e.date === format(zoomDay, 'yyyy-MM-dd')).length})</h4>
                             {events.filter(e => e.date === format(zoomDay, 'yyyy-MM-dd')).length === 0 ? (
-                                <p className={styles.noEventsText}>No events scheduled for this day.</p>
+                                <p className={styles.noEventsText}>Bu gün için planlanmış etkinlik yok.</p>
                             ) : (
                                 <div className={styles.detailEventsList}>
                                     {events
@@ -421,8 +422,8 @@ export default function CalendarCard() {
                                                             type="button"
                                                             className={`${styles.actionIconButton} ${styles.repeatBtn}`}
                                                             onClick={() => handleStartRepeat(event)}
-                                                            title="Repeat event"
-                                                            aria-label="Repeat event"
+                                                            title="Etkinliği tekrarla"
+                                                            aria-label="Etkinliği tekrarla"
                                                         >
                                                             <MdRepeat size={15} />
                                                         </button>
@@ -430,8 +431,8 @@ export default function CalendarCard() {
                                                             type="button"
                                                             className={`${styles.actionIconButton} ${styles.editBtn}`}
                                                             onClick={() => handleStartEdit(event)}
-                                                            title="Edit event"
-                                                            aria-label="Edit event"
+                                                            title="Etkinliği düzenle"
+                                                            aria-label="Etkinliği düzenle"
                                                         >
                                                             <MdEdit size={15} />
                                                         </button>
@@ -439,8 +440,8 @@ export default function CalendarCard() {
                                                             type="button"
                                                             className={`${styles.actionIconButton} ${styles.deleteBtn}`}
                                                             onClick={() => handleDeleteEvent(event.id)}
-                                                            title="Delete event"
-                                                            aria-label="Delete event"
+                                                            title="Etkinliği sil"
+                                                            aria-label="Etkinliği sil"
                                                         >
                                                             <MdDelete size={15} />
                                                         </button>
@@ -460,20 +461,20 @@ export default function CalendarCard() {
                                     <div className={styles.panelHeaderRow}>
                                         <h4 className={styles.panelTitle}>
                                             <MdEdit size={16} style={{ color: '#60a5fa' }} />
-                                            Edit Event
+                                            Etkinliği Düzenle
                                         </h4>
                                         <button
                                             type="button"
                                             className={styles.cancelModeBtn}
                                             onClick={handleCancelPanel}
                                         >
-                                            Cancel
+                                            İptal
                                         </button>
                                     </div>
 
                                     <input
                                         type="text"
-                                        placeholder="Event Title..."
+                                        placeholder="Etkinlik başlığı..."
                                         value={editTitle}
                                         onChange={(e) => setEditTitle(e.target.value)}
                                         className={styles.eventInput}
@@ -516,14 +517,14 @@ export default function CalendarCard() {
                                             onClick={handleCancelPanel}
                                             disabled={isSubmitting}
                                         >
-                                            Cancel
+                                            İptal
                                         </button>
                                         <button
                                             type="submit"
                                             className={styles.editSubmitBtn}
                                             disabled={!editTitle.trim() || !editDate || isSubmitting}
                                         >
-                                            {isSubmitting ? "Saving..." : "Save Changes"}
+                                            {isSubmitting ? "Kaydediliyor..." : "Değişiklikleri Kaydet"}
                                         </button>
                                     </div>
                                 </form>
@@ -533,14 +534,14 @@ export default function CalendarCard() {
                                     <div className={styles.panelHeaderRow}>
                                         <h4 className={styles.panelTitle}>
                                             <MdRepeat size={16} style={{ color: '#c084fc' }} />
-                                            Repeat Event
+                                            Etkinliği Tekrarla
                                         </h4>
                                         <button
                                             type="button"
                                             className={styles.cancelModeBtn}
                                             onClick={handleCancelPanel}
                                         >
-                                            Cancel
+                                            İptal
                                         </button>
                                     </div>
 
@@ -548,7 +549,7 @@ export default function CalendarCard() {
                                         {getEventTypeIcon(selectedEvent.type)}
                                         <span className={styles.modeTargetName}>{selectedEvent.title}</span>
                                         <span style={{ marginLeft: 'auto', fontSize: '0.7rem', color: '#a1a1aa' }}>
-                                            Starts: {selectedEvent.date}
+                                            Başlangıç: {selectedEvent.date}
                                         </span>
                                     </div>
 
@@ -563,7 +564,7 @@ export default function CalendarCard() {
                                     {repeatPreset === 'custom' && (
                                         <div className={styles.customInputsGrid}>
                                             <div className={styles.customInputGroup}>
-                                                <span className={styles.customInputLabel}>Unit</span>
+                                                <span className={styles.customInputLabel}>Birim</span>
                                                 <CustomSelect
                                                     options={FREQUENCY_OPTIONS}
                                                     value={customFrequency}
@@ -574,7 +575,7 @@ export default function CalendarCard() {
                                                 />
                                             </div>
                                             <div className={styles.customInputGroup}>
-                                                <span className={styles.customInputLabel}>Count (Times)</span>
+                                                <span className={styles.customInputLabel}>Tekrar Sayısı</span>
                                                 <input
                                                     type="number"
                                                     min={1}
@@ -591,14 +592,14 @@ export default function CalendarCard() {
                                     {/* LIVE DATES PREVIEW */}
                                     <div className={styles.previewDatesWrapper}>
                                         <div className={styles.previewHeader}>
-                                            <span>Upcoming Generated Dates</span>
-                                            <span className={styles.previewBadge}>+{repeatGeneratedDates.length} occurrences</span>
+                                            <span>Oluşturulacak Tarihler</span>
+                                            <span className={styles.previewBadge}>+{repeatGeneratedDates.length} tekrar</span>
                                         </div>
                                         <div className={styles.previewDatesScroll}>
                                             {repeatGeneratedDates.map((dateStr, idx) => (
                                                 <span key={dateStr} className={styles.previewChip}>
                                                     <span className={styles.previewIndex}>#{idx + 1}</span>
-                                                    <span>{format(parseISO(dateStr), 'MMM d, yyyy')}</span>
+                                                    <span>{format(parseISO(dateStr), 'd MMM yyyy', { locale: tr })}</span>
                                                 </span>
                                             ))}
                                         </div>
@@ -611,7 +612,7 @@ export default function CalendarCard() {
                                             onClick={handleCancelPanel}
                                             disabled={isSubmitting}
                                         >
-                                            Cancel
+                                            İptal
                                         </button>
                                         <button
                                             type="button"
@@ -619,17 +620,17 @@ export default function CalendarCard() {
                                             onClick={handleExecuteRepeat}
                                             disabled={isSubmitting || repeatGeneratedDates.length === 0}
                                         >
-                                            {isSubmitting ? "Creating..." : `Create ${repeatGeneratedDates.length} Repeated Events`}
+                                            {isSubmitting ? "Oluşturuluyor..." : `${repeatGeneratedDates.length} Tekrarlı Etkinlik Oluştur`}
                                         </button>
                                     </div>
                                 </div>
                             ) : (
                                 /* ADD NEW EVENT MODE (DEFAULT) */
                                 <form onSubmit={handleAddEvent} className={styles.addEventForm}>
-                                    <h4 className={styles.formTitle}>Add New Event</h4>
+                                    <h4 className={styles.formTitle}>Yeni Etkinlik Ekle</h4>
                                     <input
                                         type="text"
-                                        placeholder={user ? "Event Title..." : "Please log in to add events"}
+                                        placeholder={user ? "Etkinlik başlığı..." : "Etkinlik eklemek için giriş yapın"}
                                         value={newEventTitle}
                                         onChange={(e) => setNewEventTitle(e.target.value)}
                                         className={styles.eventInput}
@@ -663,7 +664,7 @@ export default function CalendarCard() {
                                     <label className={styles.customSwitchLabel}>
                                         <div className={styles.switchLeftInfo}>
                                             <MdRepeat size={15} style={{ color: isRepeatActive ? '#c084fc' : '#a1a1aa' }} />
-                                            <span>Repeat event</span>
+                                            <span>Etkinliği tekrarla</span>
                                         </div>
                                         <div className={styles.switchContainer}>
                                             <input
@@ -693,7 +694,7 @@ export default function CalendarCard() {
                                         className={styles.submitEventButton}
                                         disabled={!user || isSubmitting || !newEventTitle.trim()}
                                     >
-                                        {user ? (isRepeatActive ? "Add & Repeat Event" : "Add Event") : "Log in to add"}
+                                        {user ? (isRepeatActive ? "Ekle ve Tekrarla" : "Etkinlik Ekle") : "Eklemek için giriş yapın"}
                                     </button>
                                 </form>
                             )}
@@ -706,10 +707,10 @@ export default function CalendarCard() {
                     <div className={styles.header}>
                         <div className={styles.headerTitleSection}>
                             <h3 className={styles.monthTitle}>
-                                {format(currentMonth, 'MMMM yyyy')}
+                                {format(currentMonth, 'MMMM yyyy', { locale: tr })}
                             </h3>
                             <button onClick={goToToday} className={styles.actionBtn}>
-                                Today
+                                Bugün
                             </button>
                         </div>
 
@@ -724,7 +725,7 @@ export default function CalendarCard() {
                     </div>
 
                     <div className={styles.weekdaysGrid}>
-                        <div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div><div>Sun</div>
+                        <div>Pzt</div><div>Sal</div><div>Çar</div><div>Per</div><div>Cum</div><div>Cmt</div><div>Paz</div>
                     </div>
 
                     <div className={styles.daysGrid}>
@@ -749,7 +750,7 @@ export default function CalendarCard() {
                                             type="button"
                                             className={styles.desktopZoomButton}
                                             onClick={(e) => handleZoomClick(e, day)}
-                                            title="View Day Details"
+                                            title="Gün Detaylarını Gör"
                                         >
                                             <FaSearch size={10} />
                                         </button>
@@ -787,7 +788,7 @@ export default function CalendarCard() {
                                             </div>
                                         ))}
                                         {dayEvents.length > 2 && (
-                                            <span className={styles.moreEvents}>+{dayEvents.length - 2} more</span>
+                                            <span className={styles.moreEvents}>+{dayEvents.length - 2} daha</span>
                                         )}
                                     </div>
 
@@ -796,7 +797,7 @@ export default function CalendarCard() {
                                         type="button"
                                         className={styles.mobileZoomButton}
                                         onClick={(e) => handleZoomClick(e, day)}
-                                        aria-label={`View events for ${dayFormatted}`}
+                                        aria-label={`${dayFormatted} tarihindeki etkinlikleri gör`}
                                         title="View Day Details"
                                     >
                                         <FaSearch size={10} />

@@ -69,7 +69,7 @@ export const subscribeToUserProjects = (
 
             return {
                 id: docSnap.id,
-                name: data.name || "Untitled Project",
+                name: data.name || "İsimsiz Proje",
                 type: (data.type as ProjectType) || "Drawing",
                 startDate: startDate,
                 agreedPayment: Number(data.agreedPayment) || 0,
@@ -229,7 +229,7 @@ export const subscribeToUserProject = (
 
             callback({
                 id: docSnap.id,
-                name: data.name || "Untitled Project",
+                name: data.name || "İsimsiz Proje",
                 type: (data.type as ProjectType) || "Drawing",
                 startDate: startDate,
                 agreedPayment: Number(data.agreedPayment) || 0,
@@ -283,10 +283,10 @@ export const subscribeToProjectNotes = (
         (snapshot) => {
             const notes: ProjectNoteItem[] = snapshot.docs.map((docSnap) => {
                 const data = docSnap.data();
-                let formattedDate = "Just now";
+                let formattedDate = "Az önce";
                 if (data.createdAt?.toDate) {
                     const date = data.createdAt.toDate();
-                    formattedDate = date.toLocaleDateString("en-US", {
+                    formattedDate = date.toLocaleDateString("tr-TR", {
                         month: "short",
                         day: "numeric",
                         hour: "2-digit",
