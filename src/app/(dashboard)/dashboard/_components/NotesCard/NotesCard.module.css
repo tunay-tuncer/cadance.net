@@ -267,9 +267,6 @@
     align-items: center;
 }
 
-.copyBtn {
-    /* inherits .cardActionBtn */
-}
 
 .copyBtnCopied {
     color: #4ade80;

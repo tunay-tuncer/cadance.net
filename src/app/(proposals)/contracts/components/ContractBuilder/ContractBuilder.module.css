@@ -1,0 +1,123 @@
+.builderWrapper {
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+}
+
+.splitContainer {
+    width: 100%;
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1.25rem;
+    box-sizing: border-box;
+}
+
+@media (max-width: 1024px) {
+    .builderWrapper {
+        height: auto;
+        min-height: auto;
+    }
+    .splitContainer {
+        grid-template-columns: 1fr;
+        height: auto;
+        min-height: auto;
+    }
+}
+
+/* FLOATING TOAST */
+.toast {
+    position: fixed;
+    right: 1.5rem;
+    bottom: 1.5rem;
+    z-index: 9999;
+    width: min(390px, calc(100vw - 2rem));
+    background: rgba(18, 18, 22, 0.96);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 14px;
+    padding: 0.95rem 1.05rem;
+    box-shadow: 0 20px 48px rgba(0, 0, 0, 0.65);
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+.toastSuccess {
+    border-color: rgba(16, 185, 129, 0.42);
+}
+
+.toastError {
+    border-color: rgba(239, 68, 68, 0.45);
+}
+
+.toastHeader {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+}
+
+.toastTitleRow {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    font-size: 0.84rem;
+    font-weight: 700;
+    color: #f4f4f5;
+}
+
+.toastCloseBtn {
+    background: transparent;
+    border: none;
+    color: #a1a1aa;
+    cursor: pointer;
+    padding: 0.2rem;
+    border-radius: 6px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.toastCloseBtn:hover {
+    background: rgba(255, 255, 255, 0.08);
+    color: #ffffff;
+}
+
+.toastMessage {
+    margin: 0;
+    font-size: 0.76rem;
+    color: #d4d4d8;
+    line-height: 1.45;
+}
+
+.toastActionRow {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-top: 0.2rem;
+}
+
+.toastActionLink {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.42rem 0.78rem;
+    border-radius: 8px;
+    background: #2563eb;
+    border: 1px solid #3b82f6;
+    color: #ffffff;
+    font-size: 0.75rem;
+    font-weight: 600;
+    text-decoration: none;
+    transition: background 0.15s ease;
+}
+
+.toastActionLink:hover {
+    background: #1d4ed8;
+}

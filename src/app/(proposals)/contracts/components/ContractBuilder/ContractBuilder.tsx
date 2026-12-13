@@ -1,0 +1,925 @@
+"use client";
+
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import dynamic from "next/dynamic";
+import { useSearchParams } from "next/navigation";
+import {
+  TbCheck,
+  TbAlertTriangle,
+  TbX,
+  TbExternalLink,
+} from "react-icons/tb";
+import { useAuth } from "@/context/AuthContext";
+import {
+  ProjectItem,
+  subscribeToUserProjects,
+} from "@/lib/fireabase/projectService";
+import {
+  AggregatedProposalOption,
+  SavedContractRecord,
+  addUserContract,
+  deleteUserContract,
+  fetchAllUserProposals,
+  fetchProjectCalculationById,
+  subscribeToUserContracts,
+  updateUserContract,
+} from "@/lib/fireabase/contractService";
+import { parseTurkishNumber } from "@/app/(proposals)/proposals/types/invoice";
+import { calculateProfitPricesExplicit } from "@/app/(proposals)/proposals/utils/calculatorMath";
+import {
+  ContractClientInfo,
+  ContractInstallment,
+  ContractScopeItem,
+  RenovationContractData,
+} from "@/types/contract";
+import {
+  computeContractFinancials,
+  createDefaultContractData,
+  normalizeScopeItems,
+} from "@/lib/contracts/contractUtils";
+import {
+  downloadContractPdf,
+  exportContractToGoogleDocs,
+} from "../../utils/contractExport";
+import ContractTopBar from "../ContractTopBar/ContractTopBar";
+import ContractForm from "../ContractForm/ContractForm";
+import viewerStyles from "../ContractPDF/ContractViewer.module.css";
+import styles from "./ContractBuilder.module.css";
+
+const ContractViewer = dynamic(() => import("../ContractPDF/ContractViewer"), {
+  ssr: false,
+  loading: () => (
+    <div className={viewerStyles.loadingWrapper}>
+      <div className={viewerStyles.spinner} />
+      <p className={viewerStyles.loadingText}>
+        Sözleşme PDF motoru hazırlanıyor...
+      </p>
+    </div>
+  ),
+});
+
+interface ToastNotice {
+  type: "success" | "error";
+  title: string;
+  message: string;
+  actionLabel?: string;
+  actionUrl?: string;
+}
+
+export default function ContractBuilder() {
+  const { user } = useAuth();
+  const searchParams = useSearchParams();
+  const urlProposalId = searchParams.get("proposalId");
+  const urlProjectId = searchParams.get("projectId");
+  const urlCalculationId = searchParams.get("calculationId");
+  const urlContractId = searchParams.get("contractId");
+
+  // Projects & Proposals (for import)
+  const [projects, setProjects] = useState<ProjectItem[]>([]);
+  const [proposals, setProposals] = useState<AggregatedProposalOption[]>([]);
+  const [proposalsLoadedKey, setProposalsLoadedKey] = useState<string>("");
+
+  // Saved Contracts (Firestore users/{uid}/contracts)
+  const [contracts, setContracts] = useState<SavedContractRecord[]>([]);
+  const [contractsLoadedUid, setContractsLoadedUid] = useState<string>("");
+  const [selectedContractId, setSelectedContractId] = useState<string | null>(
+    null
+  );
+
+  const userUid = user?.uid || "";
+  const activeProjects = useMemo(
+    () => (userUid ? projects : []),
+    [userUid, projects]
+  );
+  const proposalsFetchKey = useMemo(
+    () =>
+      userUid && activeProjects.length > 0
+        ? `${userUid}:${activeProjects.map((p) => p.id).join(",")}`
+        : "",
+    [userUid, activeProjects]
+  );
+  const activeProposals = useMemo(
+    () => (proposalsFetchKey ? proposals : []),
+    [proposalsFetchKey, proposals]
+  );
+  const proposalsLoading = Boolean(
+    proposalsFetchKey && proposalsLoadedKey !== proposalsFetchKey
+  );
+  const activeContracts = useMemo(
+    () => (userUid ? contracts : []),
+    [userUid, contracts]
+  );
+  const contractsLoading = Boolean(
+    userUid && contractsLoadedUid !== userUid
+  );
+
+  // Active Contract Form State + 300ms Debounced PDF State
+  const [contractData, setContractData] = useState<RenovationContractData>(() =>
+    createDefaultContractData()
+  );
+  const [debouncedData, setDebouncedData] = useState<RenovationContractData>(
+    () => createDefaultContractData()
+  );
+
+  // Status & Export States
+  const [hasUnsavedChanges, setHasUnsavedChanges] = useState<boolean>(false);
+  const [isSaving, setIsSaving] = useState<boolean>(false);
+  const [saveSuccess, setSaveSuccess] = useState<boolean>(false);
+  const [isDownloadingPdf, setIsDownloadingPdf] = useState<boolean>(false);
+  const [isExportingDocs, setIsExportingDocs] = useState<boolean>(false);
+  const [toast, setToast] = useState<ToastNotice | null>(null);
+
+  const saveSuccessTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null
+  );
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const handledQueryRef = useRef<string>("");
+
+  const financials = useMemo(
+    () => computeContractFinancials(contractData),
+    [contractData]
+  );
+
+  const showToast = (notice: ToastNotice, durationMs = 7000) => {
+    setToast(notice);
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => {
+      setToast(null);
+    }, durationMs);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (saveSuccessTimerRef.current)
+        clearTimeout(saveSuccessTimerRef.current);
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    };
+  }, []);
+
+  // Warn before closing tab with unsaved changes
+  useEffect(() => {
+    if (!hasUnsavedChanges) return;
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    return () => window.removeEventListener("beforeunload", handleBeforeUnload);
+  }, [hasUnsavedChanges]);
+
+  // 1. Subscribe to user's projects
+  useEffect(() => {
+    if (!user?.uid) return;
+    const unsub = subscribeToUserProjects(user.uid, (fetched) => {
+      setProjects(fetched);
+    });
+    return () => unsub();
+  }, [user?.uid]);
+
+  // 2. Fetch all saved proposals across user's projects
+  useEffect(() => {
+    if (!user?.uid || !proposalsFetchKey) return;
+    let cancelled = false;
+    fetchAllUserProposals(user.uid, activeProjects)
+      .then((list) => {
+        if (!cancelled) {
+          setProposals(list);
+          setProposalsLoadedKey(proposalsFetchKey);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setProposalsLoadedKey(proposalsFetchKey);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.uid, proposalsFetchKey, activeProjects]);
+
+  // 3. Subscribe to user's saved contracts
+  useEffect(() => {
+    if (!user?.uid) return;
+    const uid = user.uid;
+    const unsub = subscribeToUserContracts(uid, (fetched) => {
+      setContracts(fetched);
+      setContractsLoadedUid(uid);
+    });
+    return () => unsub();
+  }, [user?.uid]);
+
+  // Helper: map a saved proposal into RenovationContractData
+  const applyProposalToContract = (
+    proposal: AggregatedProposalOption,
+    resetContractSelection = false
+  ) => {
+    const rawItems = proposal.data?.items || [];
+    const mappedItems: ContractScopeItem[] =
+      rawItems.length > 0
+        ? rawItems.map((item, idx) => {
+            const parsedAmount = parseTurkishNumber(item.price);
+            return {
+              id: item.id || `scope_${idx + 1}`,
+              no: String(idx + 1).padStart(2, "0"),
+              title: item.title || "",
+              description: item.description || "",
+              amount: Number.isFinite(parsedAmount) ? parsedAmount : 0,
+            };
+          })
+        : [{ id: "scope_1", no: "01", title: "", description: "", amount: 0 }];
+
+    const computedSubtotal = mappedItems.reduce(
+      (sum, item) => sum + (Number(item.amount) || 0),
+      0
+    );
+
+    const projectLabel =
+      proposal.resolvedProjectName ||
+      proposal.projectName ||
+      proposal.data?.documentTitle ||
+      "";
+    const suggestedName = projectLabel
+      ? `${projectLabel} — Tadilat Sözleşmesi`
+      : proposal.name
+        ? `${proposal.name} — Sözleşme`
+        : "Anahtar Teslim Tadilat Sözleşmesi";
+
+    const isInvoiced = Boolean(proposal.isBilled ?? proposal.data?.isBilled ?? true);
+    const clientAddr = proposal.data?.clientAddress || "";
+
+    if (resetContractSelection) {
+      setSelectedContractId(null);
+    }
+
+    setContractData((prev) => {
+      const base = resetContractSelection ? createDefaultContractData() : prev;
+      return {
+        ...base,
+        projectId: proposal.projectId,
+        proposalId: proposal.id,
+        proposalRef:
+          proposal.invoiceNumber || proposal.data?.invoiceNumber || proposal.name,
+        contractName: suggestedName,
+        projectName: projectLabel || proposal.data?.documentTitle || base.projectName,
+        propertyAddress: clientAddr || base.propertyAddress,
+        client: {
+          ...base.client,
+          name: proposal.data?.clientName || base.client.name,
+          email: proposal.data?.clientEmail || base.client.email,
+          address: clientAddr || base.client.address,
+        },
+        items: normalizeScopeItems(mappedItems),
+        subtotal: computedSubtotal,
+        isInvoiced,
+        vatMode: "excluded",
+        showBankDetails: isInvoiced ? true : base.showBankDetails,
+      };
+    });
+    setHasUnsavedChanges(true);
+  };
+
+  // 4. Handle incoming URL params (?contractId=..., ?proposalId=..., ?calculationId=...&projectId=...)
+  useEffect(() => {
+    const queryKey = `${urlContractId || ""}|${urlProposalId || ""}|${urlProjectId || ""}|${urlCalculationId || ""}`;
+    if (!queryKey.replace(/\|/g, "")) return;
+    if (handledQueryRef.current === queryKey) return;
+
+    let cancelled = false;
+
+    const applyFromQuery = async () => {
+      // Case A: Open saved contract by ID
+      if (urlContractId && activeContracts.length > 0) {
+        const found = activeContracts.find((c) => c.id === urlContractId);
+        if (found && !cancelled) {
+          handledQueryRef.current = queryKey;
+          setSelectedContractId(found.id);
+          setContractData(
+            createDefaultContractData({
+              ...found.data,
+              id: found.id,
+              googleDocId: found.googleDocId,
+              googleDocUrl: found.googleDocUrl,
+            })
+          );
+          setHasUnsavedChanges(false);
+        }
+        return;
+      }
+
+      // Case B: Import from Proposal Builder (?proposalId=...)
+      if (urlProposalId && activeProposals.length > 0) {
+        const found = activeProposals.find(
+          (p) =>
+            p.id === urlProposalId &&
+            (!urlProjectId || p.projectId === urlProjectId)
+        );
+        if (found && !cancelled) {
+          handledQueryRef.current = queryKey;
+          applyProposalToContract(found, true);
+          showToast({
+            type: "success",
+            title: "Teklif Verileri Aktarıldı",
+            message: `"${found.name}" teklifindeki müşteri, proje ve iş kalemleri sözleşmeye yüklendi.`,
+          });
+        }
+        return;
+      }
+
+      // Case C: Import from Proposal Calculator (?projectId=...&calculationId=...)
+      if (
+        urlProjectId &&
+        urlCalculationId &&
+        user?.uid &&
+        activeProjects.length > 0
+      ) {
+        const proj = activeProjects.find((p) => p.id === urlProjectId);
+        handledQueryRef.current = queryKey;
+        const calc = await fetchProjectCalculationById(
+          user.uid,
+          urlProjectId,
+          urlCalculationId
+        );
+        if (!calc || cancelled) return;
+
+        const isProjectBilled = Boolean(proj?.isBilled);
+        const profitMap = calculateProfitPricesExplicit(
+          calc.items,
+          calc.targetProfit || 0,
+          isProjectBilled,
+          calc.useGrossUp || false,
+          calc.roundUpStep || 0
+        );
+
+        const mappedItems: ContractScopeItem[] = calc.items.map((item, idx) => {
+          const detail = profitMap.get(item.id || String(idx));
+          const amount = detail
+            ? detail.profitPrice
+            : Number(item.rawCost || 0);
+          return {
+            id: item.id || `scope_${idx + 1}`,
+            no: String(idx + 1).padStart(2, "0"),
+            title: item.name,
+            description: item.description || "",
+            amount: Math.round(amount * 100) / 100,
+          };
+        });
+
+        const total = mappedItems.reduce((s, i) => s + i.amount, 0);
+        const projName = proj?.name || calc.projectName || "";
+
+        setSelectedContractId(null);
+        setContractData(
+          createDefaultContractData({
+            projectId: urlProjectId,
+            proposalRef: calc.name,
+            contractName: projName
+              ? `${projName} — Tadilat Sözleşmesi`
+              : `${calc.name} — Tadilat Sözleşmesi`,
+            projectName: projName,
+            items: normalizeScopeItems(mappedItems),
+            subtotal: total,
+            isInvoiced: isProjectBilled,
+            vatMode: "excluded",
+            showBankDetails: true,
+          })
+        );
+        setHasUnsavedChanges(true);
+        showToast({
+          type: "success",
+          title: "Hesaplayıcı Verileri Aktarıldı",
+          message: `"${calc.name}" hesabındaki ${mappedItems.length} iş kalemi sözleşmeye yüklendi.`,
+        });
+        return;
+      }
+
+      // Case D: Only ?projectId=... (no specific proposalId or calculationId)
+      if (
+        urlProjectId &&
+        !urlProposalId &&
+        !urlCalculationId &&
+        activeProjects.length > 0
+      ) {
+        const proj = activeProjects.find((p) => p.id === urlProjectId);
+        if (proj && !cancelled) {
+          handledQueryRef.current = queryKey;
+          const isProjectBilled = Boolean(proj.isBilled);
+          setSelectedContractId(null);
+          setContractData(
+            createDefaultContractData({
+              projectId: proj.id,
+              projectName: proj.name,
+              contractName: `${proj.name} — Tadilat Sözleşmesi`,
+              isInvoiced: isProjectBilled,
+              showBankDetails: true,
+            })
+          );
+        }
+      }
+    };
+
+    const timer = setTimeout(() => {
+      void applyFromQuery();
+    }, 0);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [
+    urlContractId,
+    urlProposalId,
+    urlProjectId,
+    urlCalculationId,
+    activeContracts,
+    activeProposals,
+    activeProjects,
+    user?.uid,
+  ]);
+
+  // 5. Debounce live PDF preview (~300ms)
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedData(contractData);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [contractData]);
+
+  const isPreviewPending = contractData !== debouncedData;
+
+  const confirmDiscard = (): boolean => {
+    if (!hasUnsavedChanges) return true;
+    return window.confirm(
+      "Kaydedilmemiş değişiklikleriniz var. Devam ederseniz bu değişiklikler kaybolacak. Devam etmek istiyor musunuz?"
+    );
+  };
+
+  // Field update handlers
+  const handleFieldChange = <K extends keyof RenovationContractData>(
+    field: K,
+    value: RenovationContractData[K]
+  ) => {
+    setContractData((prev) => ({
+      ...prev,
+      [field]: value,
+    }));
+    setHasUnsavedChanges(true);
+  };
+
+  const handleClientChange = <K extends keyof ContractClientInfo>(
+    field: K,
+    value: ContractClientInfo[K]
+  ) => {
+    setContractData((prev) => ({
+      ...prev,
+      client: {
+        ...prev.client,
+        [field]: value,
+      },
+    }));
+    setHasUnsavedChanges(true);
+  };
+
+  const handleAddScopeItem = () => {
+    setContractData((prev) => {
+      const nextIdx = prev.items.length + 1;
+      const newItem: ContractScopeItem = {
+        id: `scope_${Date.now()}`,
+        no: String(nextIdx).padStart(2, "0"),
+        title: "",
+        description: "",
+        amount: 0,
+      };
+      return {
+        ...prev,
+        items: normalizeScopeItems([...prev.items, newItem]),
+      };
+    });
+    setHasUnsavedChanges(true);
+  };
+
+  const handleDeleteScopeItem = (index: number) => {
+    setContractData((prev) => {
+      const nextItems = normalizeScopeItems(
+        prev.items.filter((_, idx) => idx !== index)
+      );
+      const nextSubtotal = nextItems.reduce(
+        (sum, item) => sum + (Number(item.amount) || 0),
+        0
+      );
+      return {
+        ...prev,
+        items: nextItems,
+        subtotal: nextSubtotal,
+      };
+    });
+    setHasUnsavedChanges(true);
+  };
+
+  const handleScopeItemChange = (
+    index: number,
+    field: keyof ContractScopeItem,
+    value: string | number
+  ) => {
+    setContractData((prev) => {
+      const nextItems = prev.items.map((item, idx) =>
+        idx === index ? { ...item, [field]: value } : item
+      );
+      const nextSubtotal =
+        field === "amount"
+          ? nextItems.reduce((sum, item) => sum + (Number(item.amount) || 0), 0)
+          : prev.subtotal;
+      return {
+        ...prev,
+        items: normalizeScopeItems(nextItems),
+        subtotal: nextSubtotal,
+      };
+    });
+    setHasUnsavedChanges(true);
+  };
+
+  const handleAddInstallment = () => {
+    setContractData((prev) => {
+      const nextOrder = prev.installments.length + 1;
+      const currentSum = prev.installments.reduce(
+        (sum, i) => sum + (Number(i.percentage) || 0),
+        0
+      );
+      const remaining = Math.max(0, Math.round((100 - currentSum) * 100) / 100);
+      const newInst: ContractInstallment = {
+        id: `inst_${Date.now()}`,
+        orderLabel: `${nextOrder}. ÖDEME`,
+        timing: "",
+        percentage: remaining,
+      };
+      return {
+        ...prev,
+        installments: [...prev.installments, newInst],
+      };
+    });
+    setHasUnsavedChanges(true);
+  };
+
+  const handleDeleteInstallment = (id: string) => {
+    setContractData((prev) => ({
+      ...prev,
+      installments: prev.installments.filter((i) => i.id !== id),
+    }));
+    setHasUnsavedChanges(true);
+  };
+
+  const handleInstallmentChange = (
+    id: string,
+    field: keyof ContractInstallment,
+    value: string | number
+  ) => {
+    setContractData((prev) => ({
+      ...prev,
+      installments: prev.installments.map((inst) =>
+        inst.id === id ? { ...inst, [field]: value } : inst
+      ),
+    }));
+    setHasUnsavedChanges(true);
+  };
+
+  const triggerSaveSuccess = () => {
+    setSaveSuccess(true);
+    if (saveSuccessTimerRef.current) clearTimeout(saveSuccessTimerRef.current);
+    saveSuccessTimerRef.current = setTimeout(() => setSaveSuccess(false), 2400);
+  };
+
+  // Select / New / Save / Save As New / Delete handlers
+  const handleSelectContract = (record: SavedContractRecord) => {
+    if (record.id === selectedContractId) return;
+    if (!confirmDiscard()) return;
+    setSelectedContractId(record.id);
+    setContractData(
+      createDefaultContractData({
+        ...record.data,
+        id: record.id,
+        googleDocId: record.googleDocId,
+        googleDocUrl: record.googleDocUrl,
+      })
+    );
+    setHasUnsavedChanges(false);
+  };
+
+  const handleNewBlank = (skipConfirm = false) => {
+    if (!skipConfirm && !confirmDiscard()) return;
+    setSelectedContractId(null);
+    setContractData(createDefaultContractData());
+    setHasUnsavedChanges(false);
+  };
+
+  const persistContract = async (
+    overrideData?: RenovationContractData,
+    forceNew = false
+  ): Promise<string | null> => {
+    if (!user?.uid) {
+      showToast({
+        type: "error",
+        title: "Oturum Bulunamadı",
+        message: "Sözleşme kaydetmek için lütfen giriş yapın.",
+      });
+      return null;
+    }
+
+    const dataToSave = overrideData || contractData;
+    const calcFinancials = computeContractFinancials(dataToSave);
+
+    const payload = {
+      contractName:
+        dataToSave.contractName.trim() || "Anahtar Teslim Tadilat Sözleşmesi",
+      contractCode: dataToSave.contractCode || "",
+      contractDate: dataToSave.contractDate || "",
+      projectName: dataToSave.projectName || "",
+      clientName: dataToSave.client?.name || "",
+      projectId: dataToSave.projectId || "",
+      proposalId: dataToSave.proposalId || "",
+      grandTotal: calcFinancials.grandTotal,
+      isInvoiced: Boolean(dataToSave.isInvoiced),
+      googleDocId: dataToSave.googleDocId || "",
+      googleDocUrl: dataToSave.googleDocUrl || "",
+      data: {
+        ...dataToSave,
+        items: normalizeScopeItems(dataToSave.items || []),
+      },
+    };
+
+    if (selectedContractId && !forceNew) {
+      await updateUserContract(user.uid, selectedContractId, payload);
+      return selectedContractId;
+    } else {
+      const newId = await addUserContract(user.uid, payload);
+      setSelectedContractId(newId);
+      setContractData((prev) => ({ ...prev, id: newId }));
+      return newId;
+    }
+  };
+
+  const handleSave = async () => {
+    setIsSaving(true);
+    try {
+      await persistContract();
+      setHasUnsavedChanges(false);
+      triggerSaveSuccess();
+    } catch (err) {
+      console.error("Sözleşme kaydetme hatası:", err);
+      showToast({
+        type: "error",
+        title: "Kaydetme Hatası",
+        message:
+          err instanceof Error
+            ? err.message
+            : "Sözleşme kaydedilirken bir hata oluştu.",
+      });
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleSaveAsNew = async () => {
+    const defaultName = `${contractData.contractName || "Sözleşme"} (Kopya)`;
+    const enteredName = window.prompt(
+      "Yeni sözleşme kopyası için bir ad belirleyin:",
+      defaultName
+    );
+    if (!enteredName || !enteredName.trim()) return;
+
+    setIsSaving(true);
+    try {
+      const forkedData: RenovationContractData = {
+        ...contractData,
+        id: undefined,
+        contractName: enteredName.trim(),
+        googleDocId: "",
+        googleDocUrl: "",
+      };
+      await persistContract(forkedData, true);
+      setContractData((prev) => ({
+        ...prev,
+        contractName: enteredName.trim(),
+        googleDocId: "",
+        googleDocUrl: "",
+      }));
+      setHasUnsavedChanges(false);
+      triggerSaveSuccess();
+    } catch (err) {
+      console.error("Farklı kaydetme hatası:", err);
+      showToast({
+        type: "error",
+        title: "Farklı Kaydetme Hatası",
+        message: "Yeni kopya oluşturulurken bir hata oluştu.",
+      });
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleDeleteContract = async (contractId: string) => {
+    if (!user?.uid) return;
+    try {
+      await deleteUserContract(user.uid, contractId);
+      if (selectedContractId === contractId) {
+        handleNewBlank(true);
+      }
+      showToast({
+        type: "success",
+        title: "Sözleşme Silindi",
+        message: "Kayıtlı sözleşme Firestore'dan kaldırıldı.",
+      });
+    } catch (err) {
+      console.error("Sözleşme silme hatası:", err);
+      showToast({
+        type: "error",
+        title: "Silme Hatası",
+        message: "Sözleşme silinirken bir hata oluştu.",
+      });
+    }
+  };
+
+  const handleDownloadPdf = async () => {
+    if (!financials.isInstallmentValid) return;
+    setIsDownloadingPdf(true);
+    try {
+      const fileName = await downloadContractPdf(contractData);
+      showToast({
+        type: "success",
+        title: "PDF İndirildi",
+        message: `"${fileName}" dosyası başarıyla indirildi.`,
+      });
+    } catch (err) {
+      console.error("PDF indirme hatası:", err);
+      showToast({
+        type: "error",
+        title: "PDF İndirme Hatası",
+        message: "PDF oluşturulurken bir hata oluştu.",
+      });
+    } finally {
+      setIsDownloadingPdf(false);
+    }
+  };
+
+  const handleExportGoogleDocs = async () => {
+    if (!financials.isInstallmentValid) return;
+    setIsExportingDocs(true);
+    try {
+      const result = await exportContractToGoogleDocs(contractData, {
+        existingFileId: contractData.googleDocId || undefined,
+        contractId: selectedContractId || undefined,
+      });
+
+      const updatedData: RenovationContractData = {
+        ...contractData,
+        googleDocId: result.id,
+        googleDocUrl: result.webViewLink,
+      };
+      setContractData(updatedData);
+
+      // Persist googleDocId & googleDocUrl to Firestore so user can reopen/update later
+      if (user?.uid) {
+        try {
+          await persistContract(updatedData, false);
+          setHasUnsavedChanges(false);
+        } catch (saveErr) {
+          console.warn(
+            "Google Doc oluşturuldu ancak Firestore kaydı güncellenemedi:",
+            saveErr
+          );
+        }
+      }
+
+      showToast(
+        {
+          type: "success",
+          title: result.wasUpdated
+            ? "Google Docs Güncellendi"
+            : "Google Docs Oluşturuldu",
+          message: `"${result.name}" belgesi Google Drive hesabınızda hazır.`,
+          actionLabel: "Google Docs'ta Aç",
+          actionUrl: result.webViewLink,
+        },
+        12000
+      );
+    } catch (err) {
+      console.error("Google Docs oluşturma hatası:", err);
+      showToast(
+        {
+          type: "error",
+          title: "Google Docs Hatası",
+          message:
+            err instanceof Error
+              ? err.message
+              : "Google Dokümanı oluşturulurken bir hata oluştu.",
+        },
+        9000
+      );
+    } finally {
+      setIsExportingDocs(false);
+    }
+  };
+
+  return (
+    <div className={styles.builderWrapper}>
+      {/* TOP MANAGEMENT BAR: SAVED CONTRACTS, STATUS, NEW / SAVE AS NEW */}
+      <ContractTopBar
+        contracts={activeContracts}
+        contractsLoading={contractsLoading}
+        selectedContractId={selectedContractId}
+        activeContractName={contractData.contractName}
+        hasUnsavedChanges={hasUnsavedChanges}
+        isSaving={isSaving}
+        saveSuccess={saveSuccess}
+        onSelectContract={handleSelectContract}
+        onNewBlank={() => handleNewBlank(false)}
+        onSaveAsNew={handleSaveAsNew}
+        onDeleteContract={(id) => handleDeleteContract(id)}
+      />
+
+      {/* SPLIT-SCREEN: LEFT INPUT FORM + RIGHT LIVE PDF PREVIEW & ACTIONS */}
+      <div className={styles.splitContainer}>
+        <ContractForm
+          data={contractData}
+          proposals={activeProposals}
+          proposalsLoading={proposalsLoading}
+          onImportProposal={(prop) => {
+            applyProposalToContract(prop, false);
+            showToast({
+              type: "success",
+              title: "Teklif Aktarıldı",
+              message: `"${prop.name}" teklifinden veriler forma yüklendi.`,
+            });
+          }}
+          onChange={handleFieldChange}
+          onClientChange={handleClientChange}
+          onAddScopeItem={handleAddScopeItem}
+          onDeleteScopeItem={handleDeleteScopeItem}
+          onScopeItemChange={handleScopeItemChange}
+          onAddInstallment={handleAddInstallment}
+          onDeleteInstallment={handleDeleteInstallment}
+          onInstallmentChange={handleInstallmentChange}
+        />
+
+        <ContractViewer
+          data={debouncedData}
+          isPendingUpdate={isPreviewPending}
+          canExport={financials.isInstallmentValid}
+          installmentTotalPercent={financials.installmentTotalPercent}
+          isSaving={isSaving}
+          saveSuccess={saveSuccess}
+          isDownloadingPdf={isDownloadingPdf}
+          isExportingDocs={isExportingDocs}
+          googleDocUrl={contractData.googleDocUrl || undefined}
+          onSave={handleSave}
+          onDownloadPdf={handleDownloadPdf}
+          onExportGoogleDocs={handleExportGoogleDocs}
+        />
+      </div>
+
+      {/* FLOATING TOAST NOTIFICATION */}
+      {toast &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            className={`${styles.toast} ${
+              toast.type === "error" ? styles.toastError : styles.toastSuccess
+            }`}
+            role="status"
+            aria-live="polite"
+          >
+            <div className={styles.toastHeader}>
+              <div className={styles.toastTitleRow}>
+                {toast.type === "error" ? (
+                  <TbAlertTriangle size={18} color="#f87171" />
+                ) : (
+                  <TbCheck size={18} color="#34d399" />
+                )}
+                <span>{toast.title}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setToast(null)}
+                className={styles.toastCloseBtn}
+                aria-label="Bildirimi kapat"
+              >
+                <TbX size={16} />
+              </button>
+            </div>
+            <p className={styles.toastMessage}>{toast.message}</p>
+            {toast.actionLabel && toast.actionUrl && (
+              <div className={styles.toastActionRow}>
+                <a
+                  href={toast.actionUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={styles.toastActionLink}
+                >
+                  <TbExternalLink size={15} />
+                  <span>{toast.actionLabel}</span>
+                </a>
+              </div>
+            )}
+          </div>,
+          document.body
+        )}
+    </div>
+  );
+}

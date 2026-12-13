@@ -111,7 +111,6 @@ const styles = StyleSheet.create({
         fontSize: 7.5,
         fontWeight: "bold",
         color: "#71717a",
-        textTransform: "uppercase",
         letterSpacing: 0.5,
         marginBottom: 4,
     },
@@ -169,7 +168,6 @@ const styles = StyleSheet.create({
         fontSize: 8,
         fontWeight: "bold",
         color: "#52525b",
-        textTransform: "uppercase",
     },
     tableRow: {
         flexDirection: "row",
@@ -223,7 +221,6 @@ const styles = StyleSheet.create({
         fontSize: 9,
         fontWeight: "bold",
         color: "#475569",
-        textTransform: "uppercase",
     },
     totalValue: {
         fontSize: 12,
@@ -240,7 +237,6 @@ const styles = StyleSheet.create({
         fontSize: 7.5,
         fontWeight: "bold",
         color: "#71717a",
-        textTransform: "uppercase",
         letterSpacing: 0.5,
         marginBottom: 4,
     },
@@ -305,7 +301,7 @@ export const MyDocument = ({ data }: DocumentProps) => {
                 {/* 3. Müşteri Bilgileri & Fatura Durumu */}
                 <View style={[styles.section, styles.twoCol]}>
                     <View style={styles.col}>
-                        <Text style={styles.label}>Müşteri Bilgileri</Text>
+                        <Text style={styles.label}>{"Müşteri Bilgileri".toLocaleUpperCase("tr-TR")}</Text>
                         <Text style={styles.valPrimary}>
                             {data.clientName || "Müşteri Adı Belirtilmedi"}
                         </Text>
@@ -318,7 +314,7 @@ export const MyDocument = ({ data }: DocumentProps) => {
                     </View>
 
                     <View style={styles.col}>
-                        <Text style={styles.label}>Teklif ve Fatura Durumu</Text>
+                        <Text style={styles.label}>{"Teklif ve Fatura Durumu".toLocaleUpperCase("tr-TR")}</Text>
                         <Text style={styles.valPrimary}>
                             {data.isBilled ? "Faturalı Teklif (+ KDV)" : "Faturasız Teklif"}
                         </Text>
@@ -334,17 +330,17 @@ export const MyDocument = ({ data }: DocumentProps) => {
                 <View style={styles.table}>
                     <View style={styles.tableHeader}>
                         <View style={styles.colNo}>
-                            <Text style={styles.thText}>No</Text>
+                            <Text style={styles.thText}>{"No".toLocaleUpperCase("tr-TR")}</Text>
                         </View>
                         <View style={showOnlyTotal ? styles.colTitleWide : styles.colTitle}>
-                            <Text style={styles.thText}>Hizmet / Kalem</Text>
+                            <Text style={styles.thText}>{"Hizmet / Kalem".toLocaleUpperCase("tr-TR")}</Text>
                         </View>
                         <View style={showOnlyTotal ? styles.colDescWide : styles.colDesc}>
-                            <Text style={styles.thText}>Açıklama</Text>
+                            <Text style={styles.thText}>{"Açıklama".toLocaleUpperCase("tr-TR")}</Text>
                         </View>
                         {!showOnlyTotal && (
                             <View style={styles.colPrice}>
-                                <Text style={styles.thText}>Tutar</Text>
+                                <Text style={styles.thText}>{"Tutar".toLocaleUpperCase("tr-TR")}</Text>
                             </View>
                         )}
                     </View>
@@ -367,7 +363,7 @@ export const MyDocument = ({ data }: DocumentProps) => {
                                 >
                                     <View style={styles.colNo}>
                                         <Text style={styles.tdTextNo}>
-                                            {item.itemNumber || String(index + 1).padStart(2, "0")}
+                                            {String(index + 1).padStart(2, "0")}
                                         </Text>
                                     </View>
                                     <View style={showOnlyTotal ? styles.colTitleWide : styles.colTitle}>
@@ -402,7 +398,7 @@ export const MyDocument = ({ data }: DocumentProps) => {
                 {/* 5. Toplam Tutar (+ KDV kontrolü) */}
                 <View style={styles.totalWrapper}>
                     <View style={styles.totalBox}>
-                        <Text style={styles.totalLabel}>Genel Toplam:</Text>
+                        <Text style={styles.totalLabel}>{"Genel Toplam:".toLocaleUpperCase("tr-TR")}</Text>
                         <Text style={styles.totalValue}>
                             ₺ {totalAmount}
                             {data.isBilled ? " + KDV" : ""}
@@ -413,7 +409,7 @@ export const MyDocument = ({ data }: DocumentProps) => {
                 {/* 6. Notlar & Şartlar */}
                 {data.notes ? (
                     <View style={styles.notesSection}>
-                        <Text style={styles.notesLabel}>Notlar & Şartlar</Text>
+                        <Text style={styles.notesLabel}>{"Notlar & Şartlar".toLocaleUpperCase("tr-TR")}</Text>
                         <Text style={styles.notesText}>{data.notes}</Text>
                     </View>
                 ) : null}

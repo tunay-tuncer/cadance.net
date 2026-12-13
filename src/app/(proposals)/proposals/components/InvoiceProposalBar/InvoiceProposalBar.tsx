@@ -1,8 +1,10 @@
 "use client";
 
-import React, { useState } from "react";
+import React from "react";
+import Link from "next/link";
 import {
     TbFileInvoice,
+    TbFileCertificate,
     TbDeviceFloppy,
     TbCopy,
     TbPlus,
@@ -205,6 +207,16 @@ export default function InvoiceProposalBar({
                                 <span>Projeye Taşı</span>
                             </button>
                         )}
+
+                        {/* Create Contract from this Proposal */}
+                        <Link
+                            href={`/contracts?projectId=${encodeURIComponent(selectedProjectId)}${selectedInvoiceId ? `&proposalId=${encodeURIComponent(selectedInvoiceId)}` : ""}`}
+                            className={`${styles.btnBase} ${styles.btnMove}`}
+                            title="Bu tekliften anahtar teslim tadilat sözleşmesi oluştur"
+                        >
+                            <TbFileCertificate size={15} />
+                            <span>Sözleşme Oluştur</span>
+                        </Link>
 
                         {/* Main Save / Update Button */}
                         <button

@@ -17,7 +17,7 @@ import {
     MdApps,
 } from "react-icons/md";
 import { BsPiggyBank } from "react-icons/bs";
-import { TbCalculator, TbFileInvoice } from "react-icons/tb";
+import { TbCalculator, TbFileInvoice, TbFileCertificate } from "react-icons/tb";
 import { FaChevronDown } from "react-icons/fa";
 // STYLES
 import styles from "./Navbar.module.css";
@@ -201,9 +201,30 @@ const Navbar = ({ currencySlot }: NavbarProps) => {
                                         <span className={styles.dropdownItemDesc}>Canlı PDF teklif & fatura</span>
                                     </div>
                                 </Link>
+                                <Link
+                                    href="/contracts"
+                                    className={`${styles.dropdownItem} ${pathname?.startsWith("/contracts") ? styles.activeDropdownItem : ""
+                                        }`}
+                                    onClick={() => setIsproposalsDropdownOpen(false)}
+                                >
+                                    <TbFileCertificate size={18} className={styles.dropdownItemIcon} />
+                                    <div className={styles.dropdownItemText}>
+                                        <span className={styles.dropdownItemTitle}>Sözleşme</span>
+                                        <span className={styles.dropdownItemDesc}>Anahtar teslim tadilat sözleşmesi</span>
+                                    </div>
+                                </Link>
                             </div>
                         )}
                     </div>
+                )}
+
+                {user && (
+                    <Link
+                        href={"/contracts"}
+                        className={pathname?.startsWith("/contracts") ? styles.activeNavLink : ""}
+                    >
+                        SÖZLEŞME
+                    </Link>
                 )}
 
                 {user && (
@@ -367,9 +388,29 @@ const Navbar = ({ currencySlot }: NavbarProps) => {
                                             <TbFileInvoice size={16} />
                                             <span>Proposal Builder</span>
                                         </Link>
+                                        <Link
+                                            href="/contracts"
+                                            className={`${styles.mobileSubNavLink} ${pathname?.startsWith("/contracts") ? styles.activeMobileSubLink : ""
+                                                }`}
+                                            onClick={() => setIsMobileMenuOpen(false)}
+                                        >
+                                            <TbFileCertificate size={16} />
+                                            <span>Sözleşme</span>
+                                        </Link>
                                     </div>
                                 )}
                             </div>
+                        )}
+
+                        {user && (
+                            <Link
+                                href={"/contracts"}
+                                className={`${styles.mobileNavLink} ${pathname?.startsWith("/contracts") ? styles.activeMobileLink : ""}`}
+                                onClick={() => setIsMobileMenuOpen(false)}
+                            >
+                                <TbFileCertificate size={18} className={styles.mobileLinkIcon} />
+                                <span>SÖZLEŞME</span>
+                            </Link>
                         )}
 
                         {user && (

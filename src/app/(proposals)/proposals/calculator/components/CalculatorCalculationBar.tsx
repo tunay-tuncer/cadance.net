@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import {
     TbEdit,
     TbPlus,
@@ -12,6 +13,7 @@ import {
     TbFileSpreadsheet,
     TbTableExport,
     TbFileText,
+    TbFileCertificate,
     TbChevronDown,
 } from "react-icons/tb";
 import { ProjectItem } from "@/lib/fireabase/projectService";
@@ -394,6 +396,16 @@ export default function CalculatorCalculationBar({
                                 )}
                             </div>
                         )}
+
+                        {/* Create Contract Button */}
+                        <Link
+                            href={`/contracts?projectId=${encodeURIComponent(selectedProjectId)}${selectedCalculationId ? `&calculationId=${encodeURIComponent(selectedCalculationId)}` : ""}`}
+                            className={`${styles.btnBase} ${styles.btnMove}`}
+                            title="Bu proje ve hesap verileriyle tadilat sözleşmesi oluştur"
+                        >
+                            <TbFileCertificate size={15} />
+                            <span>Sözleşme Oluştur</span>
+                        </Link>
 
                         {/* Main Save / Update Button */}
                         <button
