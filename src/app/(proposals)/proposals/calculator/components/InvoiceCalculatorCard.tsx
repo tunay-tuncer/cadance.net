@@ -499,7 +499,21 @@ export default function InvoiceCalculatorCard() {
     };
 
     const handleNewRowKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+        if (e.nativeEvent.isComposing) return;
         if (e.key === "Enter") {
+            e.preventDefault();
+            handleSaveNewItem(e.shiftKey);
+        } else if (e.key === "Escape") {
+            e.preventDefault();
+            setIsAddingRow(false);
+        }
+    };
+
+    const handleNewRowTextareaKeyDown = (
+        e: React.KeyboardEvent<HTMLTextAreaElement>
+    ) => {
+        if (e.nativeEvent.isComposing) return;
+        if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
             e.preventDefault();
             handleSaveNewItem(e.shiftKey);
         } else if (e.key === "Escape") {
@@ -512,7 +526,22 @@ export default function InvoiceCalculatorCard() {
         e: React.KeyboardEvent<HTMLInputElement>,
         itemId: string
     ) => {
+        if (e.nativeEvent.isComposing) return;
         if (e.key === "Enter") {
+            e.preventDefault();
+            handleSaveEdit(itemId);
+        } else if (e.key === "Escape") {
+            e.preventDefault();
+            setEditingItemId(null);
+        }
+    };
+
+    const handleEditRowTextareaKeyDown = (
+        e: React.KeyboardEvent<HTMLTextAreaElement>,
+        itemId: string
+    ) => {
+        if (e.nativeEvent.isComposing) return;
+        if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
             e.preventDefault();
             handleSaveEdit(itemId);
         } else if (e.key === "Escape") {
@@ -1714,14 +1743,18 @@ export default function InvoiceCalculatorCard() {
                                         />
                                     </td>
                                     <td className={styles.tableCell}>
-                                        <input
-                                            type="text"
+                                        <textarea
                                             value={newDescription}
                                             onChange={(e) => setNewDescription(e.target.value)}
-                                            onKeyDown={handleNewRowKeyDown}
+                                            onKeyDown={handleNewRowTextareaKeyDown}
                                             placeholder="Hizmet kapsamı veya açıklaması..."
-                                            className={styles.rowInput}
+                                            rows={3}
+                                            className={styles.rowTextarea}
+                                            aria-label="Açıklama ve notlar"
                                         />
+                                        <span className={styles.textareaHint}>
+                                            Yeni satır: Enter · Kaydet: Ctrl+Enter
+                                        </span>
                                     </td>
                                     <td className={styles.tableCell}>
                                         <input
@@ -1765,28 +1798,21 @@ export default function InvoiceCalculatorCard() {
                                         </div>
                                     </td>
                                     <td className={styles.tableCell}>
-                                        <div className={styles.inlineTypeControls}>
-                                            <label
-                                                className={`${styles.consultingToggleLabel} ${newIsConsultingFee ? styles.consultingToggleActive : ""}`}
+                                        {newIsConsultingFee ? (
+                                            <span
+                                                className={styles.statusBadgeConsulting}
                                                 title="Mimari danışmanlık ücreti: Kendi tutarıyla teklife girer, hedef kârdan düşülür (ek kâr eklenmez)"
                                             >
-                                                <input
-                                                    type="checkbox"
-                                                    checked={newIsConsultingFee}
-                                                    onChange={(e) => setNewIsConsultingFee(e.target.checked)}
-                                                    className={styles.consultingToggleInput}
-                                                />
                                                 <MdArchitecture size={13} />
-                                                <span>Danışmanlık</span>
-                                            </label>
-                                            {!newIsConsultingFee && (
-                                                <CustomBillableStatusDropdown
-                                                    value={newCanBeBilled}
-                                                    onChange={(val) => setNewCanBeBilled(val)}
-                                                    compact
-                                                />
-                                            )}
-                                        </div>
+                                                Mimari Danışmanlık
+                                            </span>
+                                        ) : (
+                                            <CustomBillableStatusDropdown
+                                                value={newCanBeBilled}
+                                                onChange={(val) => setNewCanBeBilled(val)}
+                                                compact
+                                            />
+                                        )}
                                     </td>
                                     <td className={styles.tableCell}>
                                         <div className={styles.actionsCell}>
@@ -1857,15 +1883,22 @@ export default function InvoiceCalculatorCard() {
                                                     />
                                                 </td>
                                                 <td className={styles.tableCell}>
-                                                    <input
-                                                        type="text"
+                                                    <textarea
                                                         value={editDescription}
                                                         onChange={(e) =>
                                                             setEditDescription(e.target.value)
                                                         }
-                                                        onKeyDown={(e) => handleEditRowKeyDown(e, item.id)}
-                                                        className={styles.rowInput}
+                                                        onKeyDown={(e) =>
+                                                            handleEditRowTextareaKeyDown(e, item.id)
+                                                        }
+                                                        placeholder="Hizmet kapsamı veya açıklaması..."
+                                                        rows={3}
+                                                        className={styles.rowTextarea}
+                                                        aria-label="Açıklama ve notlar"
                                                     />
+                                                    <span className={styles.textareaHint}>
+                                                        Yeni satır: Enter · Kaydet: Ctrl+Enter
+                                                    </span>
                                                 </td>
                                                 <td className={styles.tableCell}>
                                                     <input
@@ -1910,28 +1943,21 @@ export default function InvoiceCalculatorCard() {
                                                     </div>
                                                 </td>
                                                 <td className={styles.tableCell}>
-                                                    <div className={styles.inlineTypeControls}>
-                                                        <label
-                                                            className={`${styles.consultingToggleLabel} ${editIsConsultingFee ? styles.consultingToggleActive : ""}`}
+                                                    {editIsConsultingFee ? (
+                                                        <span
+                                                            className={styles.statusBadgeConsulting}
                                                             title="Mimari danışmanlık ücreti: Kendi tutarıyla teklife girer, hedef kârdan düşülür (ek kâr eklenmez)"
                                                         >
-                                                            <input
-                                                                type="checkbox"
-                                                                checked={editIsConsultingFee}
-                                                                onChange={(e) => setEditIsConsultingFee(e.target.checked)}
-                                                                className={styles.consultingToggleInput}
-                                                            />
                                                             <MdArchitecture size={13} />
-                                                            <span>Danışmanlık</span>
-                                                        </label>
-                                                        {!editIsConsultingFee && (
-                                                            <CustomBillableStatusDropdown
-                                                                value={editCanBeBilled}
-                                                                onChange={(val) => setEditCanBeBilled(val)}
-                                                                compact
-                                                            />
-                                                        )}
-                                                    </div>
+                                                            Mimari Danışmanlık
+                                                        </span>
+                                                    ) : (
+                                                        <CustomBillableStatusDropdown
+                                                            value={editCanBeBilled}
+                                                            onChange={(val) => setEditCanBeBilled(val)}
+                                                            compact
+                                                        />
+                                                    )}
                                                 </td>
                                                 <td className={styles.tableCell}>
                                                     <div className={styles.actionsCell}>
@@ -1939,7 +1965,7 @@ export default function InvoiceCalculatorCard() {
                                                             type="button"
                                                             onClick={() => handleSaveEdit(item.id)}
                                                             className={`${styles.actionBtn} ${styles.actionBtnSave}`}
-                                                            title="Kaydet (Enter)"
+                                                            title="Kaydet (Enter / Ctrl+Enter)"
                                                         >
                                                             <MdCheck size={18} />
                                                         </button>

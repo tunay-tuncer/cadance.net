@@ -521,6 +521,12 @@
     border-bottom: 1px solid rgba(41, 114, 245, 0.3);
 }
 
+.editingRow .tableCell {
+    vertical-align: top;
+    padding-top: 0.72rem;
+    padding-bottom: 0.72rem;
+}
+
 .tableCell {
     padding: 0.65rem 0.85rem;
     font-size: 0.75rem;
@@ -627,8 +633,10 @@
 .cellDesc {
     color: #a1a1aa;
     font-size: 0.72rem;
-    max-width: 300px;
-    line-height: 1.35;
+    max-width: 360px;
+    line-height: 1.45;
+    white-space: pre-wrap;
+    word-break: break-word;
 }
 
 .cellPrice {
@@ -686,6 +694,62 @@
     background: rgba(255, 255, 255, 0.08);
     border-color: var(--accent, #3b82f6);
     box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.25);
+}
+
+.rowTextarea {
+    width: 100%;
+    min-width: 240px;
+    height: auto;
+    min-height: 5rem;
+    max-height: 18rem;
+    field-sizing: content;
+    min-block-size: calc(3lh + 0.9rem);
+    max-block-size: calc(12lh + 0.9rem);
+    padding: 0.45rem 0.6rem;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 6px;
+    color: #f4f4f5;
+    font-size: 0.75rem;
+    line-height: 1.45;
+    outline: none;
+    font-family: inherit;
+    box-sizing: border-box;
+    resize: vertical;
+    overflow-y: auto;
+    display: block;
+    transition: border-color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
+}
+
+.rowTextarea:focus {
+    background: rgba(255, 255, 255, 0.08);
+    border-color: var(--accent, #3b82f6);
+    box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.25);
+}
+
+.rowTextarea::-webkit-scrollbar {
+    width: 0.3rem;
+}
+
+.rowTextarea::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+.rowTextarea::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.14);
+    border-radius: 4px;
+}
+
+.rowTextarea::-webkit-scrollbar-thumb:hover {
+    background: var(--accent, #3b82f6);
+}
+
+.textareaHint {
+    display: block;
+    margin-top: 0.25rem;
+    font-size: 0.62rem;
+    color: #71717a;
+    line-height: 1.2;
 }
 
 .rowSelect {
@@ -877,83 +941,6 @@
     font-size: 0.68rem;
     font-weight: 600;
     white-space: nowrap;
-}
-
-.inlineTypeControls {
-    display: flex;
-    flex-direction: column;
-    gap: 0.35rem;
-}
-
-.consultingToggleLabel {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.35rem;
-    padding: 0.25rem 0.55rem;
-    border-radius: 6px;
-    background: rgba(255, 255, 255, 0.04);
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    color: #a1a1aa;
-    font-size: 0.7rem;
-    font-weight: 600;
-    cursor: pointer;
-    user-select: none;
-    width: fit-content;
-    transition: all 0.15s ease;
-}
-
-.consultingToggleLabel:hover {
-    background: rgba(99, 102, 241, 0.12);
-    border-color: rgba(129, 140, 248, 0.35);
-    color: #c7d2fe;
-}
-
-.consultingToggleActive {
-    background: rgba(99, 102, 241, 0.2);
-    border-color: rgba(129, 140, 248, 0.55);
-    color: #e0e7ff;
-}
-
-.consultingToggleInput {
-    appearance: none;
-    -webkit-appearance: none;
-    width: 14px;
-    height: 14px;
-    flex-shrink: 0;
-    margin: 0;
-    border-radius: 4px;
-    border: 1.5px solid rgba(165, 180, 252, 0.35);
-    background: rgba(255, 255, 255, 0.04);
-    cursor: pointer;
-    position: relative;
-    transition: all 0.16s ease;
-    outline: none;
-}
-
-.consultingToggleInput:hover {
-    border-color: rgba(165, 180, 252, 0.65);
-}
-
-.consultingToggleInput:checked {
-    background: #6366f1;
-    border-color: #818cf8;
-    box-shadow: 0 0 8px rgba(99, 102, 241, 0.4);
-}
-
-.consultingToggleInput:checked::after {
-    content: "";
-    position: absolute;
-    left: 3.5px;
-    top: 1px;
-    width: 4px;
-    height: 7px;
-    border: solid #ffffff;
-    border-width: 0 1.8px 1.8px 0;
-    transform: rotate(42deg);
-}
-
-.consultingToggleInput:focus-visible {
-    box-shadow: 0 0 0 2px rgba(129, 140, 248, 0.45);
 }
 
 .consultingPreviewPrice {
@@ -1615,7 +1602,7 @@
     }
 
     .tableContainer {
-        min-width: 780px;
+        min-width: 1020px;
     }
 }
 
@@ -1892,7 +1879,7 @@
     }
 
     .tableContainer {
-        min-width: 720px;
+        min-width: 960px;
     }
 
     .tableHeaderCell {
@@ -1907,6 +1894,13 @@
 
     .rowInput {
         padding: 0.4rem 0.45rem;
+        font-size: 0.75rem;
+    }
+
+    .rowTextarea {
+        min-width: 220px;
+        min-height: 4.5rem;
+        padding: 0.45rem 0.5rem;
         font-size: 0.75rem;
     }
 
