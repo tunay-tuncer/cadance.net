@@ -27,7 +27,9 @@ import {
   fetchProjectCalculationById,
   subscribeToUserContracts,
   updateUserContract,
+  updateUserContractMeta,
 } from "@/lib/fireabase/contractService";
+import type { ContractKind, ContractStatus } from "@/types/contract";
 import { parseTurkishNumber } from "@/app/(proposals)/proposals/types/invoice";
 import { calculateProfitPricesExplicit } from "@/app/(proposals)/proposals/utils/calculatorMath";
 import {
@@ -38,6 +40,7 @@ import {
 } from "@/types/contract";
 import {
   computeContractFinancials,
+  computeScopeItemsTotal,
   createDefaultContractData,
   normalizeScopeItems,
 } from "@/lib/contracts/contractUtils";
@@ -47,6 +50,7 @@ import {
 } from "../../utils/contractExport";
 import ContractTopBar from "../ContractTopBar/ContractTopBar";
 import ContractForm from "../ContractForm/ContractForm";
+import ImportProposalModal from "../ImportProposalModal/ImportProposalModal";
 import viewerStyles from "../ContractPDF/ContractViewer.module.css";
 import styles from "./ContractBuilder.module.css";
 
@@ -154,6 +158,8 @@ export default function ContractBuilder() {
   const [saveSuccess, setSaveSuccess] = useState<boolean>(false);
   const [isDownloadingPdf, setIsDownloadingPdf] = useState<boolean>(false);
   const [isExportingDocs, setIsExportingDocs] = useState<boolean>(false);
+  const [isImportModalOpen, setIsImportModalOpen] = useState<boolean>(false);
+  const [formSessionKey, setFormSessionKey] = useState<number>(0);
   const [toast, setToast] = useState<ToastNotice | null>(null);
 
   const saveSuccessTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
@@ -302,6 +308,7 @@ export default function ContractBuilder() {
         showBankDetails: isInvoiced ? true : base.showBankDetails,
       };
     });
+    setFormSessionKey((k) => k + 1);
     setHasUnsavedChanges(true);
   };
 
@@ -331,6 +338,7 @@ export default function ContractBuilder() {
               googleDocUrl: found.googleDocUrl,
             })
           );
+          setFormSessionKey((k) => k + 1);
           setHasUnsavedChanges(false);
         }
         return;
@@ -433,6 +441,7 @@ export default function ContractBuilder() {
             showBankDetails: true,
           })
         );
+        setFormSessionKey((k) => k + 1);
         setHasUnsavedChanges(true);
         showToast({
           type: "success",
@@ -509,10 +518,19 @@ export default function ContractBuilder() {
     field: K,
     value: RenovationContractData[K]
   ) => {
-    setContractData((prev) => ({
-      ...prev,
-      [field]: value,
-    }));
+    setContractData((prev) => {
+      if (field === "showItemPrices" && value === true) {
+        return {
+          ...prev,
+          showItemPrices: true,
+          subtotal: computeScopeItemsTotal(prev.items),
+        };
+      }
+      return {
+        ...prev,
+        [field]: value,
+      };
+    });
     setHasUnsavedChanges(true);
   };
 
@@ -530,11 +548,12 @@ export default function ContractBuilder() {
     setHasUnsavedChanges(true);
   };
 
-  const handleAddScopeItem = () => {
+  const handleAddScopeItem = (): string => {
+    const newId = `scope_${Date.now()}`;
     setContractData((prev) => {
       const nextIdx = prev.items.length + 1;
       const newItem: ContractScopeItem = {
-        id: `scope_${Date.now()}`,
+        id: newId,
         no: String(nextIdx).padStart(2, "0"),
         title: "",
         description: "",
@@ -546,6 +565,7 @@ export default function ContractBuilder() {
       };
     });
     setHasUnsavedChanges(true);
+    return newId;
   };
 
   const handleDeleteScopeItem = (index: number) => {
@@ -553,14 +573,12 @@ export default function ContractBuilder() {
       const nextItems = normalizeScopeItems(
         prev.items.filter((_, idx) => idx !== index)
       );
-      const nextSubtotal = nextItems.reduce(
-        (sum, item) => sum + (Number(item.amount) || 0),
-        0
-      );
       return {
         ...prev,
         items: nextItems,
-        subtotal: nextSubtotal,
+        subtotal: prev.showItemPrices
+          ? computeScopeItemsTotal(nextItems)
+          : prev.subtotal,
       };
     });
     setHasUnsavedChanges(true);
@@ -575,14 +593,14 @@ export default function ContractBuilder() {
       const nextItems = prev.items.map((item, idx) =>
         idx === index ? { ...item, [field]: value } : item
       );
-      const nextSubtotal =
-        field === "amount"
-          ? nextItems.reduce((sum, item) => sum + (Number(item.amount) || 0), 0)
-          : prev.subtotal;
+      const shouldSyncSubtotal =
+        field === "amount" && Boolean(prev.showItemPrices);
       return {
         ...prev,
         items: normalizeScopeItems(nextItems),
-        subtotal: nextSubtotal,
+        subtotal: shouldSyncSubtotal
+          ? computeScopeItemsTotal(nextItems)
+          : prev.subtotal,
       };
     });
     setHasUnsavedChanges(true);
@@ -647,10 +665,14 @@ export default function ContractBuilder() {
       createDefaultContractData({
         ...record.data,
         id: record.id,
+        projectId: record.projectId || record.data?.projectId || "",
+        contractKind: record.contractKind,
+        status: record.status,
         googleDocId: record.googleDocId,
         googleDocUrl: record.googleDocUrl,
       })
     );
+    setFormSessionKey((k) => k + 1);
     setHasUnsavedChanges(false);
   };
 
@@ -658,6 +680,7 @@ export default function ContractBuilder() {
     if (!skipConfirm && !confirmDiscard()) return;
     setSelectedContractId(null);
     setContractData(createDefaultContractData());
+    setFormSessionKey((k) => k + 1);
     setHasUnsavedChanges(false);
   };
 
@@ -675,24 +698,37 @@ export default function ContractBuilder() {
     }
 
     const dataToSave = overrideData || contractData;
-    const calcFinancials = computeContractFinancials(dataToSave);
+    const normalizedItems = normalizeScopeItems(dataToSave.items || []);
+    const effectiveData: RenovationContractData = {
+      ...dataToSave,
+      items: normalizedItems,
+      subtotal: dataToSave.showItemPrices
+        ? computeScopeItemsTotal(normalizedItems)
+        : dataToSave.subtotal,
+    };
+    const calcFinancials = computeContractFinancials(effectiveData);
 
     const payload = {
       contractName:
-        dataToSave.contractName.trim() || "Anahtar Teslim Tadilat Sözleşmesi",
-      contractCode: dataToSave.contractCode || "",
-      contractDate: dataToSave.contractDate || "",
-      projectName: dataToSave.projectName || "",
-      clientName: dataToSave.client?.name || "",
-      projectId: dataToSave.projectId || "",
-      proposalId: dataToSave.proposalId || "",
+        effectiveData.contractName.trim() || "Anahtar Teslim Tadilat Sözleşmesi",
+      contractCode: effectiveData.contractCode || "",
+      contractDate: effectiveData.contractDate || "",
+      projectName: effectiveData.projectName || "",
+      clientName: effectiveData.client?.name || "",
+      projectId: effectiveData.projectId || "",
+      proposalId: effectiveData.proposalId || "",
+      subtotal: calcFinancials.subtotal,
       grandTotal: calcFinancials.grandTotal,
-      isInvoiced: Boolean(dataToSave.isInvoiced),
-      googleDocId: dataToSave.googleDocId || "",
-      googleDocUrl: dataToSave.googleDocUrl || "",
+      isInvoiced: Boolean(effectiveData.isInvoiced),
+      contractKind: effectiveData.contractKind || "main",
+      status: effectiveData.status || "draft",
+      googleDocId: effectiveData.googleDocId || "",
+      googleDocUrl: effectiveData.googleDocUrl || "",
       data: {
-        ...dataToSave,
-        items: normalizeScopeItems(dataToSave.items || []),
+        ...effectiveData,
+        contractKind: effectiveData.contractKind || "main",
+        status: effectiveData.status || "draft",
+        items: normalizedItems,
       },
     };
 
@@ -869,19 +905,64 @@ export default function ContractBuilder() {
     }
   };
 
+  const handleQuickContractKindChange = async (nextKind: ContractKind) => {
+    setContractData((prev) => ({ ...prev, contractKind: nextKind }));
+    if (selectedContractId && user?.uid) {
+      try {
+        await updateUserContractMeta(user.uid, selectedContractId, {
+          contractKind: nextKind,
+        });
+        triggerSaveSuccess();
+      } catch (err) {
+        console.error("Sözleşme türü güncelleme hatası:", err);
+      }
+    } else {
+      setHasUnsavedChanges(true);
+    }
+  };
+
+  const handleQuickContractStatusChange = async (nextStatus: ContractStatus) => {
+    setContractData((prev) => ({ ...prev, status: nextStatus }));
+    if (selectedContractId && user?.uid) {
+      try {
+        await updateUserContractMeta(user.uid, selectedContractId, {
+          status: nextStatus,
+        });
+        triggerSaveSuccess();
+      } catch (err) {
+        console.error("Sözleşme durumu güncelleme hatası:", err);
+      }
+    } else {
+      setHasUnsavedChanges(true);
+    }
+  };
+
   return (
     <div className={styles.builderWrapper}>
-      {/* TOP MANAGEMENT BAR: SAVED CONTRACTS, STATUS, NEW / SAVE AS NEW */}
+      {/* TOP MANAGEMENT BAR: SAVED CONTRACTS, PROJECT/PROPOSAL IMPORT, STATUS, NEW / SAVE AS NEW */}
       <ContractTopBar
         contracts={activeContracts}
         contractsLoading={contractsLoading}
         selectedContractId={selectedContractId}
         activeContractName={contractData.contractName}
+        onChangeContractName={(name) => handleFieldChange("contractName", name)}
+        activeContractKind={(contractData.contractKind || "main") as ContractKind}
+        activeContractStatus={(contractData.status || "draft") as ContractStatus}
+        onChangeContractKind={handleQuickContractKindChange}
+        onChangeContractStatus={handleQuickContractStatusChange}
+        projects={activeProjects}
+        projectsLoading={projectsLoading}
+        selectedImportProjectId={effectiveImportProjectId}
+        onSelectImportProject={(projectId) =>
+          setSelectedImportProjectId(projectId)
+        }
+        onOpenImportModal={() => setIsImportModalOpen(true)}
         hasUnsavedChanges={hasUnsavedChanges}
         isSaving={isSaving}
         saveSuccess={saveSuccess}
         onSelectContract={handleSelectContract}
         onNewBlank={() => handleNewBlank(false)}
+        onSave={handleSave}
         onSaveAsNew={handleSaveAsNew}
         onDeleteContract={(id) => handleDeleteContract(id)}
       />
@@ -889,26 +970,9 @@ export default function ContractBuilder() {
       {/* SPLIT-SCREEN: LEFT INPUT FORM + RIGHT LIVE PDF PREVIEW & ACTIONS */}
       <div className={styles.splitContainer}>
         <ContractForm
+          key={formSessionKey}
           data={contractData}
           projects={activeProjects}
-          projectsLoading={projectsLoading}
-          selectedImportProjectId={effectiveImportProjectId}
-          onSelectImportProject={(projectId) =>
-            setSelectedImportProjectId(projectId)
-          }
-          projectProposals={activeProjectProposals}
-          proposalsLoading={proposalsLoading}
-          onImportProposal={(prop) => {
-            const proj = activeProjects.find(
-              (p) => p.id === (prop.projectId || effectiveImportProjectId)
-            );
-            applyProposalToContract(prop, proj?.name, false);
-            showToast({
-              type: "success",
-              title: "Teklif Aktarıldı",
-              message: `"${prop.name}" teklifinden veriler forma yüklendi.`,
-            });
-          }}
           onChange={handleFieldChange}
           onClientChange={handleClientChange}
           onAddScopeItem={handleAddScopeItem}
@@ -934,6 +998,29 @@ export default function ContractBuilder() {
           onExportGoogleDocs={handleExportGoogleDocs}
         />
       </div>
+
+      {/* IMPORT PROPOSAL MODAL (Project-scoped + Searchable) */}
+      <ImportProposalModal
+        isOpen={isImportModalOpen}
+        onClose={() => setIsImportModalOpen(false)}
+        projects={activeProjects}
+        projectsLoading={projectsLoading}
+        selectedProjectId={effectiveImportProjectId}
+        onSelectProject={(projectId) => setSelectedImportProjectId(projectId)}
+        proposals={activeProjectProposals}
+        proposalsLoading={proposalsLoading}
+        onImport={(prop) => {
+          const proj = activeProjects.find(
+            (p) => p.id === (prop.projectId || effectiveImportProjectId)
+          );
+          applyProposalToContract(prop, proj?.name, false);
+          showToast({
+            type: "success",
+            title: "Teklif Aktarıldı",
+            message: `"${prop.name}" teklifinden veriler forma yüklendi.`,
+          });
+        }}
+      />
 
       {/* FLOATING TOAST NOTIFICATION */}
       {toast &&

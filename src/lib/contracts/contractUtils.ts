@@ -7,6 +7,8 @@ import {
 export const DEFAULT_CONTRACT_TITLE =
   "ANAHTAR TESLİM TADİLAT VE UYGULAMA SÖZLEŞMESİ";
 
+export const FIXED_VAT_RATE = 20;
+
 export const toTrUpper = (value: string): string => {
   return (value || "").toLocaleUpperCase("tr-TR");
 };
@@ -95,6 +97,16 @@ export const normalizeScopeItems = (
   }));
 };
 
+export const computeScopeItemsTotal = (
+  items?: ContractScopeItem[]
+): number => {
+  const sum = (items || []).reduce((acc, item) => {
+    const val = Number(item.amount);
+    return acc + (Number.isFinite(val) ? Math.max(0, val) : 0);
+  }, 0);
+  return Math.round(sum * 100) / 100;
+};
+
 export interface ContractFinancialSummary {
   subtotal: number; // KDV hariç matrah (or net total when unbilled)
   vatRate: number;
@@ -119,12 +131,13 @@ export interface ContractFinancialSummary {
 export const computeContractFinancials = (
   data: RenovationContractData
 ): ContractFinancialSummary => {
-  const rawSubtotal = Number.isFinite(Number(data.subtotal))
-    ? Math.max(0, Number(data.subtotal))
-    : 0;
-  const vatRate = Number.isFinite(Number(data.vatRate))
-    ? Math.max(0, Number(data.vatRate))
-    : 20;
+  const itemsTotal = computeScopeItemsTotal(data.items);
+  const rawSubtotal = data.showItemPrices
+    ? itemsTotal
+    : Number.isFinite(Number(data.subtotal))
+      ? Math.max(0, Number(data.subtotal))
+      : 0;
+  const vatRate = FIXED_VAT_RATE;
 
   let netSubtotal = rawSubtotal;
   let vatAmount = 0;
@@ -249,7 +262,7 @@ export const createDefaultContractData = (
     subtotal: 0,
     isInvoiced: true,
     vatMode: "excluded",
-    vatRate: 20,
+    vatRate: FIXED_VAT_RATE,
     showItemPrices: false,
     showBankDetails: true,
     startWithinWorkDays: 7,

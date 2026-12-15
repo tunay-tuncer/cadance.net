@@ -111,8 +111,8 @@ export default function CalculatorCalculationBar({
     const hasExportHandlers = Boolean(onExportExcel || onExportGoogleSheets || onExportCsv);
     return (
         <div className={styles.calculationBarWrapper}>
+            {/* ROW 1: PROJECT, SAVED CALCULATIONS & CALCULATION NAME */}
             <div className={styles.topRow}>
-                {/* LEFT CONTROLS: PROJECT DROPDOWN + CALCULATION DROPDOWN + CALCULATION NAME INPUT */}
                 <div className={styles.leftControls}>
                     {/* Project Selector */}
                     <div className={styles.selectorItem}>
@@ -154,10 +154,12 @@ export default function CalculatorCalculationBar({
                         </div>
                     )}
                 </div>
+            </div>
 
-                {/* RIGHT ACTIONS: SAVE, SAVE AS NEW, NEW BLANK */}
-                {selectedProjectId && (
-                    <div className={styles.rightActions}>
+            {/* ROW 2: STATUS & TOOLS (LEFT) + EXPORT & PRIMARY ACTIONS (RIGHT) */}
+            {selectedProjectId && (
+                <div className={styles.bottomRow}>
+                    <div className={styles.bottomLeftStatus}>
                         {/* Status Chip */}
                         {saveSuccess ? (
                             <span className={`${styles.statusChip} ${styles.statusSaved}`}>
@@ -216,7 +218,9 @@ export default function CalculatorCalculationBar({
                                 <span>Projeye Taşı</span>
                             </button>
                         )}
+                    </div>
 
+                    <div className={styles.rightActions}>
                         {/* Export Dropdown (Excel / Google Sheets / CSV) */}
                         {hasExportHandlers && (
                             <div className={styles.exportDropdownWrapper} ref={exportMenuRef}>
@@ -428,8 +432,8 @@ export default function CalculatorCalculationBar({
                             )}
                         </button>
                     </div>
-                )}
-            </div>
+                </div>
+            )}
         </div>
     );
 }

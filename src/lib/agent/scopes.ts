@@ -94,9 +94,11 @@ export const WORKSPACE_SCOPE_GROUPS: ScopeGroupMeta[] = [
         resource: "projects",
         section: "workspace",
         label: "Projeler",
-        description: "Proje bilgileri, proje notları ve proje görevlerini okuma / düzenleme",
+        description:
+            "Proje bilgileri, proje notları ve proje görevleri (güncelleme öncesi otomatik yedekli)",
         readScope: "projects:read",
         writeScope: "projects:write",
+        hasAutoBackup: true,
     },
     {
         resource: "proposals",
@@ -122,9 +124,11 @@ export const WORKSPACE_SCOPE_GROUPS: ScopeGroupMeta[] = [
         resource: "finance",
         section: "workspace",
         label: "Finans (Gelir / Gider)",
-        description: "Gelir ve gider kayıtlarını okuma, yeni kayıt ekleme ve durum güncelleme",
+        description:
+            "Gelir ve gider kayıtları (otomatik yedekli ve proje toplamları senkronize)",
         readScope: "finance:read",
         writeScope: "finance:write",
+        hasAutoBackup: true,
     },
 ];
 

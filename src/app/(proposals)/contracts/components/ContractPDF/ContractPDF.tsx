@@ -23,6 +23,7 @@ import {
   normalizeScopeItems,
   toTrUpper,
 } from "@/lib/contracts/contractUtils";
+import { amountToTurkishWords } from "@/lib/format/turkishCurrencyWords";
 
 // Register Noto Sans font for full Unicode & Turkish Lira (₺, U+20BA) character support
 Font.register({
@@ -308,6 +309,20 @@ const styles = StyleSheet.create({
     color: COLORS.bodyText,
     lineHeight: 1.5,
     textAlign: "justify",
+  },
+  writtenAmountRow: {
+    paddingVertical: 5.5,
+    paddingHorizontal: 8,
+    backgroundColor: "#ffffff",
+    borderTopWidth: 0.75,
+    borderTopColor: "#e4e4e7",
+  },
+  writtenAmountText: {
+    fontSize: 7.4,
+    fontWeight: "bold",
+    color: "#3f3f46",
+    textAlign: "right",
+    letterSpacing: 0.25,
   },
 
   // 6. Tables (Scope & Payment)
@@ -679,13 +694,20 @@ export const ContractPDFDocument = ({ data }: ContractPDFProps) => {
         <Text style={styles.tableFooterLabel}>
           {data.isInvoiced
             ? toTrUpper("Toplam Ödeme Tutarı (KDV Dahil)")
-            : toTrUpper("Toplam Ödeme Tutarı")}{" "}
-          (%{financials.installmentTotalPercent})
+            : toTrUpper("Toplam Ödeme Tutarı")}
         </Text>
         <Text style={styles.tableFooterValue}>
           ₺ {financials.formattedGrandTotal}
         </Text>
       </View>
+
+      {financials.grandTotal > 0 && (
+        <View style={styles.writtenAmountRow}>
+          <Text style={styles.writtenAmountText}>
+            YAZIYLA: {amountToTurkishWords(financials.grandTotal)}
+          </Text>
+        </View>
+      )}
     </View>
   );
 

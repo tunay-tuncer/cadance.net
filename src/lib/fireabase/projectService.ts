@@ -14,15 +14,19 @@ import {
 } from "firebase/firestore";
 import { format } from "date-fns";
 import { db } from "./client";
+import { ProjectStage, resolveProjectStage } from "@/constants/workflowStatus";
 
+export type { ProjectStage };
 export type ProjectType = "Drawing" | "Modelling" | "Renovation";
 
 export interface ProjectItem {
     id: string;
     name: string;
     type?: ProjectType;
+    stage: ProjectStage;
     startDate: string; // 'yyyy-MM-dd'
     agreedPayment: number;
+    agreedPaymentSyncedFromContracts?: boolean;
     totalMoneySpent: number;
     totalMoneyReceived: number;
     targetProfit?: number;
@@ -35,6 +39,7 @@ export interface ProjectItem {
 export type NewProjectInput = {
     name: string;
     type?: ProjectType;
+    stage?: ProjectStage;
     startDate?: string;
     agreedPayment?: number;
     totalMoneySpent?: number;
@@ -67,16 +72,21 @@ export const subscribeToUserProjects = (
                 startDate = format(new Date(), "yyyy-MM-dd");
             }
 
+            const isComplete = Boolean(data.isComplete);
+            const stage = resolveProjectStage(data.stage, isComplete);
+
             return {
                 id: docSnap.id,
                 name: data.name || "İsimsiz Proje",
                 type: (data.type as ProjectType) || "Drawing",
+                stage,
                 startDate: startDate,
                 agreedPayment: Number(data.agreedPayment) || 0,
+                agreedPaymentSyncedFromContracts: Boolean(data.agreedPaymentSyncedFromContracts),
                 totalMoneySpent: Number(data.totalMoneySpent) || 0,
                 totalMoneyReceived: Number(data.totalMoneyReceived) || 0,
                 targetProfit: Number(data.targetProfit) || 0,
-                isComplete: Boolean(data.isComplete),
+                isComplete: stage === "completed" ? true : isComplete,
                 isBilled: Boolean(data.isBilled),
                 notes: data.notes || "",
                 createdAt: data.createdAt,
@@ -97,14 +107,19 @@ export const addProjectToUser = async (
     if (!userId || !project.name.trim()) return;
 
     const projectsRef = collection(db, "users", userId, PROJECTS_SUBCOLLECTION);
+    const stage: ProjectStage =
+        project.stage ?? (project.isComplete ? "completed" : "discovery");
+    const isComplete = stage === "completed" || Boolean(project.isComplete ?? false);
+
     await addDoc(projectsRef, {
         name: project.name.trim(),
         type: project.type || "Drawing",
+        stage,
         startDate: project.startDate || format(new Date(), "yyyy-MM-dd"),
         agreedPayment: Number(project.agreedPayment) || 0,
         totalMoneySpent: Number(project.totalMoneySpent) || 0,
         totalMoneyReceived: Number(project.totalMoneyReceived) || 0,
-        isComplete: Boolean(project.isComplete ?? false),
+        isComplete,
         isBilled: Boolean(project.isBilled ?? false),
         notes: project.notes || "",
         createdAt: serverTimestamp(),
@@ -120,8 +135,10 @@ export const toggleUserProjectComplete = async (
     if (!userId || !projectId) return;
 
     const projectDocRef = doc(db, "users", userId, PROJECTS_SUBCOLLECTION, projectId);
+    const nextComplete = !currentStatus;
     await updateDoc(projectDocRef, {
-        isComplete: !currentStatus,
+        isComplete: nextComplete,
+        stage: nextComplete ? "completed" : "in_progress",
     });
 };
 
@@ -152,12 +169,19 @@ export const updateUserProject = async (
 
     if (updates.name !== undefined) cleanUpdates.name = updates.name.trim();
     if (updates.type !== undefined) cleanUpdates.type = updates.type;
+    if (updates.stage !== undefined) {
+        cleanUpdates.stage = updates.stage;
+        cleanUpdates.isComplete = updates.stage === "completed";
+    }
     if (updates.startDate !== undefined) cleanUpdates.startDate = updates.startDate;
     if (updates.agreedPayment !== undefined) cleanUpdates.agreedPayment = Number(updates.agreedPayment) || 0;
     if (updates.totalMoneySpent !== undefined) cleanUpdates.totalMoneySpent = Number(updates.totalMoneySpent) || 0;
     if (updates.totalMoneyReceived !== undefined) cleanUpdates.totalMoneyReceived = Number(updates.totalMoneyReceived) || 0;
     if (updates.targetProfit !== undefined) cleanUpdates.targetProfit = Number(updates.targetProfit) || 0;
-    if (updates.isComplete !== undefined) cleanUpdates.isComplete = Boolean(updates.isComplete);
+    if (updates.isComplete !== undefined && updates.stage === undefined) {
+        cleanUpdates.isComplete = Boolean(updates.isComplete);
+        cleanUpdates.stage = updates.isComplete ? "completed" : "in_progress";
+    }
     if (updates.isBilled !== undefined) cleanUpdates.isBilled = Boolean(updates.isBilled);
     if (updates.notes !== undefined) cleanUpdates.notes = updates.notes;
 
@@ -227,16 +251,21 @@ export const subscribeToUserProject = (
                 startDate = format(new Date(), "yyyy-MM-dd");
             }
 
+            const isComplete = Boolean(data.isComplete);
+            const stage = resolveProjectStage(data.stage, isComplete);
+
             callback({
                 id: docSnap.id,
                 name: data.name || "İsimsiz Proje",
                 type: (data.type as ProjectType) || "Drawing",
+                stage,
                 startDate: startDate,
                 agreedPayment: Number(data.agreedPayment) || 0,
+                agreedPaymentSyncedFromContracts: Boolean(data.agreedPaymentSyncedFromContracts),
                 totalMoneySpent: Number(data.totalMoneySpent) || 0,
                 totalMoneyReceived: Number(data.totalMoneyReceived) || 0,
                 targetProfit: Number(data.targetProfit) || 0,
-                isComplete: Boolean(data.isComplete),
+                isComplete: stage === "completed" ? true : isComplete,
                 isBilled: Boolean(data.isBilled),
                 notes: data.notes || "",
                 createdAt: data.createdAt,

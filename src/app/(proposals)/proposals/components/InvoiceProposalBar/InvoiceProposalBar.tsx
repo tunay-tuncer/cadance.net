@@ -15,7 +15,9 @@ import {
     TbArrowsRightLeft,
 } from "react-icons/tb";
 import { ProjectItem } from "@/lib/fireabase/projectService";
-import { ProjectInvoiceRecord } from "@/lib/fireabase/projectInvoiceService";
+import { ProjectInvoiceRecord, ProposalStatus } from "@/lib/fireabase/projectInvoiceService";
+import { PROPOSAL_STATUSES } from "@/constants/workflowStatus";
+import StatusDropdown from "@/components/ui/StatusDropdown/StatusDropdown";
 import CustomProjectDropdown from "../../calculator/components/CustomProjectDropdown";
 import CustomProposalDropdown from "./CustomProposalDropdown";
 import styles from "./InvoiceProposalBar.module.css";
@@ -32,6 +34,8 @@ interface InvoiceProposalBarProps {
 
     activeProposalName: string;
     onChangeProposalName: (name: string) => void;
+    activeProposalStatus: ProposalStatus;
+    onChangeProposalStatus: (status: ProposalStatus) => void;
 
     onSelectInvoice: (invoice: ProjectInvoiceRecord) => void;
     onNewBlank: () => void;
@@ -57,6 +61,8 @@ export default function InvoiceProposalBar({
     selectedInvoiceId,
     activeProposalName,
     onChangeProposalName,
+    activeProposalStatus,
+    onChangeProposalStatus,
     onSelectInvoice,
     onNewBlank,
     onSave,
@@ -83,8 +89,8 @@ export default function InvoiceProposalBar({
 
     return (
         <div className={styles.proposalBarWrapper}>
+            {/* ROW 1: PROJECT, SAVED PROPOSALS & PROPOSAL NAME */}
             <div className={styles.topRow}>
-                {/* LEFT CONTROLS: PROJECT SELECTOR & SAVED PROPOSALS DROPDOWN */}
                 <div className={styles.leftControls}>
                     {/* 1. PROJECT DROPDOWN */}
                     <div className={styles.selectorItem}>
@@ -127,10 +133,21 @@ export default function InvoiceProposalBar({
                         </div>
                     )}
                 </div>
+            </div>
 
-                {/* RIGHT ACTIONS: SAVE, SAVE AS NEW, NEW BLANK, IMPORT */}
-                {selectedProjectId && (
-                    <div className={styles.rightActions}>
+            {/* ROW 2: PROPOSAL STATUS, SYNC CHIP & TOOLS (LEFT) + PRIMARY ACTIONS (RIGHT) */}
+            {selectedProjectId && (
+                <div className={styles.bottomRow}>
+                    <div className={styles.bottomLeftStatus}>
+                        <StatusDropdown
+                            options={PROPOSAL_STATUSES}
+                            value={activeProposalStatus}
+                            onChange={onChangeProposalStatus}
+                            variant="pill-md"
+                            prefix="Durum:"
+                            ariaLabel="Teklif durumu"
+                        />
+
                         {/* Status Chip */}
                         {saveSuccess ? (
                             <span className={`${styles.statusChip} ${styles.statusSaved}`}>
@@ -202,7 +219,9 @@ export default function InvoiceProposalBar({
                                 <span>Projeye Taşı</span>
                             </button>
                         )}
+                    </div>
 
+                    <div className={styles.rightActions}>
                         {/* Create Contract from this Proposal */}
                         <Link
                             href={`/contracts?projectId=${encodeURIComponent(selectedProjectId)}${selectedInvoiceId ? `&proposalId=${encodeURIComponent(selectedInvoiceId)}` : ""}`}
@@ -234,8 +253,8 @@ export default function InvoiceProposalBar({
                             )}
                         </button>
                     </div>
-                )}
-            </div>
+                </div>
+            )}
         </div>
     );
 }

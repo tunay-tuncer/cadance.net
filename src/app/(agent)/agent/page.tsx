@@ -11,7 +11,15 @@ import {
     ScopeGroupMeta,
     WORKSPACE_SCOPE_GROUPS,
 } from "@/lib/agent/scopes";
+import CustomSelect, { SelectOption } from "@/components/ui/CustomSelect/CustomSelect";
 import styles from "./page.module.css";
+
+const TTL_OPTIONS: SelectOption[] = [
+    { value: "30", label: "30 Gün" },
+    { value: "90", label: "90 Gün" },
+    { value: "180", label: "180 Gün" },
+    { value: "365", label: "1 Yıl" },
+];
 
 interface AgentTokenRecord {
     id: string;
@@ -38,7 +46,7 @@ interface AgentAuditLog {
 
 interface AgentRevision {
     id: string;
-    entityType: "contract" | "proposal" | "calculation";
+    entityType: "contract" | "proposal" | "calculation" | "project" | "finance";
     title: string;
     summary: string;
     tokenLabel: string;
@@ -50,6 +58,8 @@ const ENTITY_TYPE_LABELS: Record<AgentRevision["entityType"], string> = {
     contract: "Sözleşme",
     proposal: "Fiyat Teklifi",
     calculation: "Maliyet Planı",
+    project: "Proje",
+    finance: "Finans",
 };
 
 function formatDateTime(iso: string | null): string {
@@ -86,6 +96,7 @@ export default function AgentSettingsPage() {
     );
     const [isCreating, setIsCreating] = useState<boolean>(false);
     const [revokingId, setRevokingId] = useState<string | null>(null);
+    const [deletingId, setDeletingId] = useState<string | null>(null);
     const [restoringId, setRestoringId] = useState<string | null>(null);
 
     // Inline permission editor for an existing active card
@@ -332,6 +343,47 @@ export default function AgentSettingsPage() {
         }
     };
 
+    const handleDeleteToken = async (tok: AgentTokenRecord) => {
+        if (!user || deletingId) return;
+        const confirmed = window.confirm(
+            `"${tok.label}" erişim kartını kalıcı olarak silmek istediğinize emin misiniz?${
+                tok.status === "active"
+                    ? " Bu kart şu an aktif; silindiğinde Hermes'in bu anahtarla erişimi anında kesilir."
+                    : ""
+            }`
+        );
+        if (!confirmed) return;
+
+        setDeletingId(tok.id);
+        setError(null);
+        setNotice(null);
+
+        try {
+            const idToken = await user.getIdToken();
+            const res = await fetch(`/api/agent/tokens/${encodeURIComponent(tok.id)}`, {
+                method: "DELETE",
+                headers: { Authorization: `Bearer ${idToken}` },
+            });
+
+            const json = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                setError(json.error || "Kart silinemedi.");
+                return;
+            }
+
+            if (editingTokenId === tok.id) {
+                setEditingTokenId(null);
+            }
+            setNotice(`"${tok.label}" erişim kartı listeden silindi.`);
+            await fetchAll();
+        } catch (err) {
+            console.error("Delete token error:", err);
+            setError("Kart silinirken bir hata oluştu.");
+        } finally {
+            setDeletingId(null);
+        }
+    };
+
     const handleRestoreRevision = async (rev: AgentRevision) => {
         if (!user || restoringId) return;
         const confirmed = window.confirm(
@@ -574,17 +626,14 @@ export default function AgentSettingsPage() {
                             <label htmlFor="agent-ttl" className={styles.label}>
                                 Geçerlilik Süresi
                             </label>
-                            <select
+                            <CustomSelect
                                 id="agent-ttl"
-                                className={styles.select}
-                                value={expiresInDays}
-                                onChange={(e) => setExpiresInDays(Number(e.target.value))}
-                            >
-                                <option value={30}>30 Gün</option>
-                                <option value={90}>90 Gün</option>
-                                <option value={180}>180 Gün</option>
-                                <option value={365}>1 Yıl</option>
-                            </select>
+                                options={TTL_OPTIONS}
+                                value={String(expiresInDays)}
+                                onChange={(val) => setExpiresInDays(Number(val))}
+                                ariaLabel="Geçerlilik süresi"
+                                menuMinWidth={160}
+                            />
                         </div>
                     </div>
 
@@ -686,31 +735,42 @@ export default function AgentSettingsPage() {
                                                 </span>
                                             </div>
 
-                                            {tok.status === "active" && (
-                                                <div className={styles.tokenActions}>
-                                                    <button
-                                                        type="button"
-                                                        className={styles.editBtn}
-                                                        onClick={() =>
-                                                            isEditing
-                                                                ? setEditingTokenId(null)
-                                                                : startEditingToken(tok)
-                                                        }
-                                                    >
-                                                        {isEditing ? "Vazgeç" : "İzinleri Düzenle"}
-                                                    </button>
-                                                    <button
-                                                        type="button"
-                                                        className={styles.revokeBtn}
-                                                        onClick={() => handleRevoke(tok.id)}
-                                                        disabled={revokingId === tok.id}
-                                                    >
-                                                        {revokingId === tok.id
-                                                            ? "İptal ediliyor..."
-                                                            : "İptal Et"}
-                                                    </button>
-                                                </div>
-                                            )}
+                                            <div className={styles.tokenActions}>
+                                                {tok.status === "active" && (
+                                                    <>
+                                                        <button
+                                                            type="button"
+                                                            className={styles.editBtn}
+                                                            onClick={() =>
+                                                                isEditing
+                                                                    ? setEditingTokenId(null)
+                                                                    : startEditingToken(tok)
+                                                            }
+                                                        >
+                                                            {isEditing ? "Vazgeç" : "İzinleri Düzenle"}
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            className={styles.revokeBtn}
+                                                            onClick={() => handleRevoke(tok.id)}
+                                                            disabled={revokingId === tok.id}
+                                                        >
+                                                            {revokingId === tok.id
+                                                                ? "İptal ediliyor..."
+                                                                : "İptal Et"}
+                                                        </button>
+                                                    </>
+                                                )}
+                                                <button
+                                                    type="button"
+                                                    className={styles.revokeBtn}
+                                                    onClick={() => handleDeleteToken(tok)}
+                                                    disabled={deletingId === tok.id}
+                                                    title="Kartı kalıcı olarak sil"
+                                                >
+                                                    {deletingId === tok.id ? "Siliniyor..." : "Sil"}
+                                                </button>
+                                            </div>
                                         </div>
 
                                         <div className={styles.tokenMeta}>
@@ -814,8 +874,8 @@ export default function AgentSettingsPage() {
                                 Otomatik Yedekler (Geri Al)
                             </h2>
                             <p className={styles.cardHint}>
-                                Hermes bir sözleşme, fiyat teklifi veya maliyet planını
-                                güncellemeden hemen önce alınan otomatik yedekler.
+                                Hermes bir proje, finans kaydı, sözleşme, fiyat teklifi veya
+                                maliyet planını güncellemeden hemen önce alınan otomatik yedekler.
                             </p>
                         </div>
                         <button
@@ -832,7 +892,7 @@ export default function AgentSettingsPage() {
                         <p className={styles.emptyState}>Yedekler yükleniyor...</p>
                     ) : revisions.length === 0 ? (
                         <p className={styles.emptyState}>
-                            Henüz otomatik yedek alınmış bir teklif veya sözleşme güncellemesi yok.
+                            Henüz otomatik yedek alınmış bir güncelleme yok.
                         </p>
                     ) : (
                         <div className={styles.logList}>

@@ -3,29 +3,31 @@
 import React, { useState } from "react";
 import {
   TbFileCertificate,
-  TbFileImport,
   TbPlus,
   TbTrash,
   TbLock,
   TbCopy,
   TbAlertTriangle,
   TbCheck,
+  TbChevronDown,
 } from "react-icons/tb";
 import CustomDatePicker from "@/components/ui/CustomDatePicker/CustomDatePicker";
-import CustomProjectDropdown from "@/app/(proposals)/proposals/calculator/components/CustomProjectDropdown";
 import { CADANCE_COMPANY_INFO } from "@/constants/companyInfo";
 import { ProjectItem } from "@/lib/fireabase/projectService";
-import { ProjectInvoiceRecord } from "@/lib/fireabase/projectInvoiceService";
 import {
   ContractClientInfo,
   ContractInstallment,
   ContractScopeItem,
   RenovationContractData,
 } from "@/types/contract";
+import CustomSelect, { SelectOption } from "@/components/ui/CustomSelect/CustomSelect";
 import {
   DEFAULT_CONTRACT_TITLE,
+  FIXED_VAT_RATE,
   computeContractFinancials,
+  computeScopeItemsTotal,
   formatContractDateTR,
+  formatCurrencyTR,
   toIsoDateForPicker,
   toTrUpper,
 } from "@/lib/contracts/contractUtils";
@@ -34,12 +36,6 @@ import styles from "./ContractForm.module.css";
 interface ContractFormProps {
   data: RenovationContractData;
   projects: ProjectItem[];
-  projectsLoading: boolean;
-  selectedImportProjectId: string;
-  onSelectImportProject: (projectId: string) => void;
-  projectProposals: ProjectInvoiceRecord[];
-  proposalsLoading: boolean;
-  onImportProposal: (proposal: ProjectInvoiceRecord) => void;
   onChange: <K extends keyof RenovationContractData>(
     field: K,
     value: RenovationContractData[K]
@@ -48,7 +44,7 @@ interface ContractFormProps {
     field: K,
     value: ContractClientInfo[K]
   ) => void;
-  onAddScopeItem: () => void;
+  onAddScopeItem: () => string | void;
   onDeleteScopeItem: (index: number) => void;
   onScopeItemChange: (
     index: number,
@@ -67,12 +63,6 @@ interface ContractFormProps {
 export default function ContractForm({
   data,
   projects,
-  projectsLoading,
-  selectedImportProjectId,
-  onSelectImportProject,
-  projectProposals,
-  proposalsLoading,
-  onImportProposal,
   onChange,
   onClientChange,
   onAddScopeItem,
@@ -82,28 +72,26 @@ export default function ContractForm({
   onDeleteInstallment,
   onInstallmentChange,
 }: ContractFormProps) {
-  const [selectedImportId, setSelectedImportId] = useState<string>("");
   const financials = computeContractFinancials(data);
+  const itemsTotal = computeScopeItemsTotal(data.items);
 
-  const effectiveSelectedProposalId = projectProposals.some(
-    (p) => p.id === selectedImportId
-  )
-    ? selectedImportId
-    : "";
-
-  const handleProjectChange = (projectId: string) => {
-    setSelectedImportId("");
-    onSelectImportProject(projectId);
-  };
-
-  const handleImportClick = () => {
-    const found = projectProposals.find(
-      (p) => p.id === effectiveSelectedProposalId
+  const [isItemsExpanded, setIsItemsExpanded] = useState<boolean>(() => {
+    return (
+      data.items.length === 1 &&
+      !data.items[0].title.trim() &&
+      !data.items[0].description.trim()
     );
-    if (found) {
-      onImportProposal(found);
-    }
+  });
+
+  const handleAddItemClick = () => {
+    onAddScopeItem();
+    setIsItemsExpanded(true);
   };
+
+  const projectLinkOptions: SelectOption[] = [
+    { value: "", label: "Projeye bağlı değil" },
+    ...projects.map((p) => ({ value: p.id, label: p.name })),
+  ];
 
   const handleCopyNotificationAddress = () => {
     onChange("propertyAddress", data.client.address || "");
@@ -128,79 +116,6 @@ export default function ContractForm({
       </div>
 
       <div className={styles.formBody}>
-        {/* 0. TEKLİFTEN VERİ AKTAR (PROJE -> TEKLİF) */}
-        <div className={styles.importCard}>
-          <div className={styles.importHeader}>
-            <span className={styles.importTitle}>
-              <TbFileImport size={16} />
-              Tekliften Veri Aktar
-            </span>
-            <span className={styles.importCount}>
-              {!selectedImportProjectId
-                ? `${projects.length} proje`
-                : proposalsLoading
-                  ? "Teklifler yükleniyor..."
-                  : `${projectProposals.length} teklif`}
-            </span>
-          </div>
-
-          <div className={styles.importStack}>
-            <div className={styles.field}>
-              <label className={styles.fieldLabel}>1. Proje Seçin</label>
-              <CustomProjectDropdown
-                projects={projects}
-                selectedProjectId={selectedImportProjectId}
-                onChange={handleProjectChange}
-                loading={projectsLoading}
-                disabled={projectsLoading || projects.length === 0}
-              />
-            </div>
-
-            <div className={styles.field}>
-              <label className={styles.fieldLabel}>2. Teklif Seçin</label>
-              <div className={styles.importRow}>
-                <select
-                  value={effectiveSelectedProposalId}
-                  onChange={(e) => setSelectedImportId(e.target.value)}
-                  className={styles.select}
-                  disabled={
-                    !selectedImportProjectId ||
-                    proposalsLoading ||
-                    projectProposals.length === 0
-                  }
-                  aria-label="Aktarılacak teklifi seçin"
-                >
-                  <option value="">
-                    {!selectedImportProjectId
-                      ? "Önce bir proje seçin..."
-                      : proposalsLoading
-                        ? "Teklifler yükleniyor..."
-                        : projectProposals.length === 0
-                          ? "Bu projede kayıtlı teklif bulunamadı"
-                          : "Kayıtlı bir teklif seçin..."}
-                  </option>
-                  {projectProposals.map((prop) => (
-                    <option key={prop.id} value={prop.id}>
-                      {prop.name}
-                      {prop.invoiceNumber ? ` (${prop.invoiceNumber})` : ""} — ₺
-                      {prop.totalAmount}
-                    </option>
-                  ))}
-                </select>
-                <button
-                  type="button"
-                  onClick={handleImportClick}
-                  disabled={!effectiveSelectedProposalId}
-                  className={styles.importBtn}
-                >
-                  <TbFileImport size={15} />
-                  <span>Aktar</span>
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-
         {/* 1. BELGE BİLGİLERİ */}
         <div className={styles.sectionGroup}>
           <span className={styles.groupLabel}>
@@ -230,6 +145,28 @@ export default function ContractForm({
               onChange={(e) => onChange("contractName", e.target.value)}
               placeholder="Örn: Karşıyaka Daire Tadilat Sözleşmesi"
               className={styles.input}
+            />
+          </div>
+
+          <div className={styles.field}>
+            <label className={styles.fieldLabel}>
+              Bağlı Proje{" "}
+              <span className={styles.fieldHint}>
+                (İmzalandı seçiliyse projenin Anlaşılan Ödeme tutarı otomatik güncellenir)
+              </span>
+            </label>
+            <CustomSelect
+              options={projectLinkOptions}
+              value={data.projectId || ""}
+              onChange={(nextId) => {
+                onChange("projectId", nextId);
+                const matched = projects.find((p) => p.id === nextId);
+                if (matched && !data.projectName) {
+                  onChange("projectName", matched.name);
+                }
+              }}
+              placeholder="Projeye bağlı değil"
+              ariaLabel="Bağlı proje seç"
             />
           </div>
 
@@ -493,8 +430,8 @@ export default function ContractForm({
                 Tabloda Kalem Tutarlarını Göster
               </span>
               <span className={styles.toggleDesc}>
-                Kapalıyken tabloda sadece iş kapsamı, en altta toplam götürü
-                bedel görünür
+                Açıkken sözleşme matrahı kalemlerin toplamından otomatik
+                hesaplanır; kapalıyken manuel düzenlenebilir
               </span>
             </div>
             <input
@@ -505,107 +442,182 @@ export default function ContractForm({
             />
           </label>
 
-          <div className={styles.itemsList}>
-            {data.items.map((item, idx) => (
-              <div key={item.id || idx} className={styles.itemCard}>
-                <div className={styles.itemCardHeader}>
-                  <span className={styles.itemNumberBadge}>
-                    Kalem #{String(idx + 1).padStart(2, "0")}
-                  </span>
-                  {data.items.length > 1 && (
-                    <button
-                      type="button"
-                      onClick={() => onDeleteScopeItem(idx)}
-                      className={styles.deleteItemBtn}
-                    >
-                      <TbTrash size={14} />
-                      <span>Sil</span>
-                    </button>
-                  )}
-                </div>
-
-                <div className={styles.itemTopGrid}>
-                  <div className={styles.field}>
-                    <label className={styles.fieldLabel}>İş Kalemi Başlığı</label>
-                    <input
-                      type="text"
-                      value={item.title}
-                      onChange={(e) =>
-                        onScopeItemChange(idx, "title", e.target.value)
-                      }
-                      placeholder="Örn: Mutfak Dolabı ve Tezgah İmalatı"
-                      className={styles.input}
-                    />
-                  </div>
-                  <div className={styles.field}>
-                    <label className={styles.fieldLabel}>
-                      Tutar (₺)
-                      {!data.showItemPrices && (
-                        <span className={styles.fieldHint}> · gizli</span>
-                      )}
-                    </label>
-                    <input
-                      type="number"
-                      min={0}
-                      step="any"
-                      value={item.amount || ""}
-                      onChange={(e) =>
-                        onScopeItemChange(
-                          idx,
-                          "amount",
-                          e.target.value === "" ? 0 : Number(e.target.value)
-                        )
-                      }
-                      placeholder="0"
-                      className={styles.input}
-                    />
-                  </div>
-                </div>
-
-                <div className={styles.field}>
-                  <label className={styles.fieldLabel}>Açıklama / Kapsam</label>
-                  <textarea
-                    value={item.description}
-                    onChange={(e) =>
-                      onScopeItemChange(idx, "description", e.target.value)
-                    }
-                    placeholder="İmalat, malzeme ve uygulama detayları..."
-                    className={styles.textarea}
-                    style={{ minHeight: "54px" }}
-                  />
-                </div>
-              </div>
-            ))}
-          </div>
-
-          <button
-            type="button"
-            onClick={onAddScopeItem}
-            className={styles.addItemBtn}
+          <div
+            className={`${styles.itemsCollapsibleBox} ${
+              isItemsExpanded ? styles.itemsCollapsibleBoxOpen : ""
+            }`}
           >
-            <TbPlus size={16} />
-            <span>Yeni İş Kalemi Ekle</span>
-          </button>
+            <button
+              type="button"
+              onClick={() => setIsItemsExpanded((prev) => !prev)}
+              className={styles.itemsCollapsibleHeader}
+              aria-expanded={isItemsExpanded}
+            >
+              <div className={styles.itemsCollapsibleLeft}>
+                <TbChevronDown
+                  size={16}
+                  className={`${styles.itemChevron} ${
+                    isItemsExpanded ? styles.itemChevronOpen : ""
+                  }`}
+                />
+                <span className={styles.itemsCollapsibleTitle}>
+                  İş Kalemleri Listesi
+                </span>
+                <span className={styles.itemsCountPill}>
+                  {data.items.length} Kalem
+                </span>
+              </div>
+
+              <div className={styles.itemsCollapsibleRight}>
+                <span
+                  className={`${styles.itemHeaderAmount} ${
+                    !data.showItemPrices ? styles.itemHeaderAmountMuted : ""
+                  }`}
+                >
+                  ₺ {formatCurrencyTR(itemsTotal)}
+                </span>
+                <span className={styles.itemsCollapsibleAction}>
+                  {isItemsExpanded ? "Gizle" : "Göster"}
+                </span>
+              </div>
+            </button>
+
+            {isItemsExpanded && (
+              <div className={styles.itemsCollapsibleBody}>
+                <div className={styles.itemsList}>
+                  {data.items.map((item, idx) => (
+                    <div key={item.id || idx} className={styles.itemCard}>
+                      <div className={styles.itemCardHeader}>
+                        <span className={styles.itemNumberBadge}>
+                          Kalem #{String(idx + 1).padStart(2, "0")}
+                        </span>
+                        {data.items.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => onDeleteScopeItem(idx)}
+                            className={styles.deleteItemBtn}
+                          >
+                            <TbTrash size={14} />
+                            <span>Sil</span>
+                          </button>
+                        )}
+                      </div>
+
+                      <div className={styles.itemTopGrid}>
+                        <div className={styles.field}>
+                          <label className={styles.fieldLabel}>
+                            İş Kalemi Başlığı
+                          </label>
+                          <input
+                            type="text"
+                            value={item.title}
+                            onChange={(e) =>
+                              onScopeItemChange(idx, "title", e.target.value)
+                            }
+                            placeholder="Örn: Mutfak Dolabı ve Tezgah İmalatı"
+                            className={styles.input}
+                          />
+                        </div>
+                        <div className={styles.field}>
+                          <label className={styles.fieldLabel}>
+                            Tutar (₺)
+                            {!data.showItemPrices && (
+                              <span className={styles.fieldHint}> · gizli</span>
+                            )}
+                          </label>
+                          <input
+                            type="number"
+                            min={0}
+                            step="any"
+                            value={item.amount || ""}
+                            onChange={(e) =>
+                              onScopeItemChange(
+                                idx,
+                                "amount",
+                                e.target.value === ""
+                                  ? 0
+                                  : Number(e.target.value)
+                              )
+                            }
+                            placeholder="0"
+                            className={styles.input}
+                          />
+                        </div>
+                      </div>
+
+                      <div className={styles.field}>
+                        <label className={styles.fieldLabel}>
+                          Açıklama / Kapsam
+                        </label>
+                        <textarea
+                          value={item.description}
+                          onChange={(e) =>
+                            onScopeItemChange(
+                              idx,
+                              "description",
+                              e.target.value
+                            )
+                          }
+                          placeholder="İmalat, malzeme ve uygulama detayları..."
+                          className={styles.textarea}
+                          style={{ minHeight: "54px" }}
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleAddItemClick}
+                  className={styles.addItemBtn}
+                >
+                  <TbPlus size={16} />
+                  <span>Yeni İş Kalemi Ekle</span>
+                </button>
+              </div>
+            )}
+          </div>
 
           <div className={styles.rowGrid}>
             <div className={styles.field}>
-              <label className={styles.fieldLabel}>
-                Sözleşme Matrahı / Toplam Bedel (₺)
-              </label>
-              <input
-                type="number"
-                min={0}
-                step="any"
-                value={data.subtotal || ""}
-                onChange={(e) =>
-                  onChange(
-                    "subtotal",
-                    e.target.value === "" ? 0 : Number(e.target.value)
-                  )
-                }
-                placeholder="0"
-                className={styles.input}
-              />
+              <div className={styles.fieldHeaderRow}>
+                <label className={styles.fieldLabel}>
+                  Sözleşme Matrahı / Toplam Bedel (₺)
+                </label>
+                {data.showItemPrices && (
+                  <span className={styles.autoCalcBadge}>
+                    <TbLock size={11} />
+                    Kalem Toplamı
+                  </span>
+                )}
+              </div>
+              {data.showItemPrices ? (
+                <div
+                  className={styles.readonlyAmountBox}
+                  title="Tabloda kalem tutarları açıkken sözleşme matrahı kalemlerin toplamından otomatik hesaplanır"
+                >
+                  <span className={styles.readonlyAmountValue}>
+                    ₺ {formatCurrencyTR(itemsTotal)}
+                  </span>
+                  <span className={styles.readonlyAmountHint}>Otomatik</span>
+                </div>
+              ) : (
+                <input
+                  type="number"
+                  min={0}
+                  step="any"
+                  value={data.subtotal || ""}
+                  onChange={(e) =>
+                    onChange(
+                      "subtotal",
+                      e.target.value === "" ? 0 : Number(e.target.value)
+                    )
+                  }
+                  placeholder="0"
+                  className={styles.input}
+                />
+              )}
             </div>
 
             <div className={styles.totalSummaryBar}>
@@ -673,39 +685,31 @@ export default function ContractForm({
           </div>
 
           {data.isInvoiced && (
-            <div className={styles.rowGrid}>
-              <div className={styles.field}>
+            <div className={styles.field}>
+              <div className={styles.fieldHeaderRow}>
                 <label className={styles.fieldLabel}>KDV Gösterim Modu</label>
-                <select
-                  value={data.vatMode}
-                  onChange={(e) =>
-                    onChange(
-                      "vatMode",
-                      e.target.value as RenovationContractData["vatMode"]
-                    )
-                  }
-                  className={styles.select}
-                >
-                  <option value="excluded">
-                    + %{data.vatRate} KDV (KDV Hariç)
-                  </option>
-                  <option value="included">KDV Dahil</option>
-                </select>
+                <span className={styles.autoCalcBadge}>
+                  <TbLock size={11} />
+                  Sabit %{FIXED_VAT_RATE} KDV
+                </span>
               </div>
-
-              <div className={styles.field}>
-                <label className={styles.fieldLabel}>KDV Oranı (%)</label>
-                <input
-                  type="number"
-                  min={0}
-                  max={100}
-                  value={data.vatRate}
-                  onChange={(e) =>
-                    onChange("vatRate", Math.max(0, Number(e.target.value) || 0))
-                  }
-                  className={styles.input}
-                />
-              </div>
+              <CustomSelect
+                options={[
+                  {
+                    value: "excluded",
+                    label: `+ %${FIXED_VAT_RATE} KDV (KDV Hariç)`,
+                  },
+                  {
+                    value: "included",
+                    label: `KDV Dahil (%${FIXED_VAT_RATE})`,
+                  },
+                ]}
+                value={data.vatMode}
+                onChange={(val) =>
+                  onChange("vatMode", val as RenovationContractData["vatMode"])
+                }
+                ariaLabel="KDV gösterim modu"
+              />
             </div>
           )}
 

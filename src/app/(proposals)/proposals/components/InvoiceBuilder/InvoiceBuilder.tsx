@@ -10,9 +10,11 @@ import {
 } from "@/lib/fireabase/projectService";
 import {
     ProjectInvoiceRecord,
+    ProposalStatus,
     subscribeToProjectInvoices,
     addProjectInvoice,
     updateProjectInvoice,
+    updateProjectInvoiceStatus,
     deleteProjectInvoice,
     moveProjectInvoice,
 } from "@/lib/fireabase/projectInvoiceService";
@@ -95,6 +97,7 @@ export default function InvoiceBuilder() {
     const [invoicesLoadedProjectId, setInvoicesLoadedProjectId] = useState<string>("");
     const [selectedInvoiceId, setSelectedInvoiceId] = useState<string | null>(null);
     const [activeProposalName, setActiveProposalName] = useState<string>("");
+    const [activeProposalStatus, setActiveProposalStatus] = useState<ProposalStatus>("draft");
 
     // 3. Current Invoice Form State
     const [invoiceData, setInvoiceData] = useState<InvoiceData>(() => createBlankInvoiceData(null, 1));
@@ -262,6 +265,7 @@ export default function InvoiceBuilder() {
                 previousProjectIdRef.current = selectedProjectId;
                 setSelectedInvoiceId(movedInvoice.id);
                 setActiveProposalName(movedInvoice.name);
+                setActiveProposalStatus(movedInvoice.status);
                 if (movedInvoice.data) {
                     setInvoiceData(movedInvoice.data);
                 }
@@ -282,6 +286,7 @@ export default function InvoiceBuilder() {
                 previousProjectIdRef.current = selectedProjectId;
                 setSelectedInvoiceId(foundInvoice.id);
                 setActiveProposalName(foundInvoice.name);
+                setActiveProposalStatus(foundInvoice.status);
                 if (foundInvoice.data) {
                     setInvoiceData(foundInvoice.data);
                 }
@@ -303,6 +308,7 @@ export default function InvoiceBuilder() {
                 const latest = invoices[0];
                 setSelectedInvoiceId(latest.id);
                 setActiveProposalName(latest.name);
+                setActiveProposalStatus(latest.status);
                 if (latest.data) {
                     setInvoiceData(latest.data);
                 }
@@ -312,6 +318,7 @@ export default function InvoiceBuilder() {
                 setSelectedInvoiceId(null);
                 const defaultName = `${selectedProject?.name || "Proje"} - Teklif 1`;
                 setActiveProposalName(defaultName);
+                setActiveProposalStatus("draft");
                 setInvoiceData(createBlankInvoiceData(selectedProject, 1));
                 setHasUnsavedChanges(false);
             }
@@ -414,6 +421,7 @@ export default function InvoiceBuilder() {
         if (!confirmDiscardUnsaved()) return;
         setSelectedInvoiceId(invoice.id);
         setActiveProposalName(invoice.name);
+        setActiveProposalStatus(invoice.status);
         if (invoice.data) {
             setInvoiceData(invoice.data);
         }
@@ -427,6 +435,7 @@ export default function InvoiceBuilder() {
         const nextIndex = invoices.length + 1;
         const newName = `${selectedProject?.name || "Proje"} - Teklif ${nextIndex}`;
         setActiveProposalName(newName);
+        setActiveProposalStatus("draft");
         setInvoiceData(createBlankInvoiceData(selectedProject, nextIndex));
         setHasUnsavedChanges(false);
     };
@@ -455,6 +464,7 @@ export default function InvoiceBuilder() {
                     totalAmount: totalFormatted,
                     itemCount: invoiceData.items.length,
                     isBilled: invoiceData.isBilled,
+                    status: activeProposalStatus,
                     data: invoiceData,
                 });
             } else {
@@ -467,6 +477,7 @@ export default function InvoiceBuilder() {
                     totalAmount: totalFormatted,
                     itemCount: invoiceData.items.length,
                     isBilled: invoiceData.isBilled,
+                    status: activeProposalStatus,
                     data: invoiceData,
                 });
                 setSelectedInvoiceId(newDocId);
@@ -505,6 +516,7 @@ export default function InvoiceBuilder() {
                 totalAmount: totalFormatted,
                 itemCount: invoiceData.items.length,
                 isBilled: invoiceData.isBilled,
+                status: activeProposalStatus,
                 data: invoiceData,
             });
 
@@ -662,6 +674,25 @@ export default function InvoiceBuilder() {
         return [];
     }, [calculations, calculatorWorkItems, selectedProject, selectedProjectId]);
 
+    const handleChangeProposalStatus = async (nextStatus: ProposalStatus) => {
+        setActiveProposalStatus(nextStatus);
+        if (selectedInvoiceId && user?.uid && selectedProjectId) {
+            try {
+                await updateProjectInvoiceStatus(
+                    user.uid,
+                    selectedProjectId,
+                    selectedInvoiceId,
+                    nextStatus
+                );
+                triggerSaveSuccess();
+            } catch (error) {
+                console.error("Error updating proposal status:", error);
+            }
+        } else {
+            setHasUnsavedChanges(true);
+        }
+    };
+
     return (
         <div className={styles.builderWrapper}>
             {/* TOP MANAGEMENT BAR: PROJECT SELECTION, PROPOSAL SELECTOR, NAME & ACTIONS */}
@@ -678,6 +709,8 @@ export default function InvoiceBuilder() {
                     setActiveProposalName(name);
                     setHasUnsavedChanges(true);
                 }}
+                activeProposalStatus={activeProposalStatus}
+                onChangeProposalStatus={handleChangeProposalStatus}
                 onSelectInvoice={handleSelectInvoice}
                 onNewBlank={() => handleNewBlank(false)}
                 onSave={handleSave}

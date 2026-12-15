@@ -13,9 +13,39 @@ import {
 import { calculateCalculationTotals } from "@/app/(proposals)/proposals/utils/calculatorMath";
 import type { InvoiceWorkItem } from "@/lib/fireabase/invoiceWorkItemService";
 import type { RenovationContractData } from "@/types/contract";
+import {
+    resolveContractKind,
+    resolveContractStatus,
+    resolveProjectStage,
+    resolveProposalStatus,
+} from "@/constants/workflowStatus";
+import { computeContractFinancials } from "@/lib/contracts/contractUtils";
 
 const DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 const PROJECT_TYPES = ["Drawing", "Modelling", "Renovation"] as const;
+const PROJECT_STAGE_VALUES = [
+    "discovery",
+    "proposal",
+    "contract",
+    "in_progress",
+    "completed",
+    "on_hold",
+    "cancelled",
+] as const;
+const PROPOSAL_STATUS_VALUES = [
+    "draft",
+    "sent",
+    "revised",
+    "approved",
+    "rejected",
+] as const;
+const CONTRACT_KIND_VALUES = ["main", "addendum"] as const;
+const CONTRACT_STATUS_VALUES = [
+    "draft",
+    "pending_signature",
+    "signed",
+    "superseded",
+] as const;
 const ROUND_UP_STEPS = [0, 10, 50, 100, 250, 500, 1000, 5000] as const;
 
 function todayYmd(): string {
@@ -79,6 +109,7 @@ export const createProjectSchema = z
     .object({
         name: z.string().trim().min(1, "Proje adı boş olamaz.").max(160),
         type: z.enum(PROJECT_TYPES).optional(),
+        stage: z.enum(PROJECT_STAGE_VALUES).optional(),
         startDate: z.string().regex(DATE_REGEX, "Tarih YYYY-MM-DD formatında olmalıdır.").optional(),
         agreedPayment: z.number().min(0).max(1_000_000_000).optional(),
         targetProfit: z.number().min(0).max(1_000_000_000).optional(),
@@ -93,6 +124,7 @@ export const updateProjectSchema = z
         id: z.string().trim().min(1).max(128),
         name: z.string().trim().min(1).max(160).optional(),
         type: z.enum(PROJECT_TYPES).optional(),
+        stage: z.enum(PROJECT_STAGE_VALUES).optional(),
         startDate: z.string().regex(DATE_REGEX, "Tarih YYYY-MM-DD formatında olmalıdır.").optional(),
         agreedPayment: z.number().min(0).max(1_000_000_000).optional(),
         targetProfit: z.number().min(0).max(1_000_000_000).optional(),
@@ -105,6 +137,7 @@ export const updateProjectSchema = z
         (d) =>
             d.name !== undefined ||
             d.type !== undefined ||
+            d.stage !== undefined ||
             d.startDate !== undefined ||
             d.agreedPayment !== undefined ||
             d.targetProfit !== undefined ||
@@ -149,7 +182,10 @@ export const updateProjectTaskSchema = z
         message: "Güncellenecek en az bir alan (title, isCompleted) gönderilmelidir.",
     });
 
-export async function listProjects(ownerUid: string, options?: { isComplete?: boolean }) {
+export async function listProjects(
+    ownerUid: string,
+    options?: { isComplete?: boolean; stage?: string }
+) {
     const db = getAdminDb();
     const snap = await db
         .collection("users")
@@ -161,16 +197,19 @@ export async function listProjects(ownerUid: string, options?: { isComplete?: bo
 
     let items = snap.docs.map((docSnap) => {
         const d = docSnap.data();
+        const isComplete = Boolean(d.isComplete);
+        const stage = resolveProjectStage(d.stage, isComplete);
         return {
             id: docSnap.id,
             name: String(d.name || "İsimsiz Proje"),
             type: String(d.type || "Drawing"),
+            stage,
             startDate: String(d.startDate || ""),
             agreedPayment: Number(d.agreedPayment) || 0,
             totalMoneySpent: Number(d.totalMoneySpent) || 0,
             totalMoneyReceived: Number(d.totalMoneyReceived) || 0,
             targetProfit: Number(d.targetProfit) || 0,
-            isComplete: Boolean(d.isComplete),
+            isComplete: stage === "completed" ? true : isComplete,
             isBilled: Boolean(d.isBilled),
             notes: String(d.notes || ""),
             createdAt: toIso(d.createdAt),
@@ -180,13 +219,16 @@ export async function listProjects(ownerUid: string, options?: { isComplete?: bo
     if (typeof options?.isComplete === "boolean") {
         items = items.filter((p) => p.isComplete === options.isComplete);
     }
+    if (options?.stage) {
+        items = items.filter((p) => p.stage === options.stage);
+    }
     return items;
 }
 
 export async function getProjectDetails(
     ownerUid: string,
     projectId: string,
-    options?: { includeProposals?: boolean }
+    options?: { includeProposals?: boolean; includeContracts?: boolean }
 ) {
     const db = getAdminDb();
     const projRef = db.collection("users").doc(ownerUid).collection("projects").doc(projectId);
@@ -196,16 +238,19 @@ export async function getProjectDetails(
     }
 
     const d = projSnap.data() || {};
+    const isComplete = Boolean(d.isComplete);
+    const stage = resolveProjectStage(d.stage, isComplete);
     const project = {
         id: projSnap.id,
         name: String(d.name || "İsimsiz Proje"),
         type: String(d.type || "Drawing"),
+        stage,
         startDate: String(d.startDate || ""),
         agreedPayment: Number(d.agreedPayment) || 0,
         totalMoneySpent: Number(d.totalMoneySpent) || 0,
         totalMoneyReceived: Number(d.totalMoneyReceived) || 0,
         targetProfit: Number(d.targetProfit) || 0,
-        isComplete: Boolean(d.isComplete),
+        isComplete: stage === "completed" ? true : isComplete,
         isBilled: Boolean(d.isBilled),
         notes: String(d.notes || ""),
         createdAt: toIso(d.createdAt),
@@ -244,6 +289,11 @@ export async function getProjectDetails(
         response.workItems = workItems;
     }
 
+    if (options?.includeContracts) {
+        const contracts = await listContracts(ownerUid, { projectId });
+        response.contracts = contracts;
+    }
+
     return response;
 }
 
@@ -251,15 +301,19 @@ export async function createProject(agent: AuthenticatedAgentContext, rawPayload
     const parsed = createProjectSchema.parse(rawPayload);
     const db = getAdminDb();
 
+    const stage = parsed.stage ?? (parsed.isComplete ? "completed" : "discovery");
+    const isComplete = stage === "completed" || Boolean(parsed.isComplete ?? false);
+
     const docData = {
         name: parsed.name,
         type: parsed.type || "Drawing",
+        stage,
         startDate: parsed.startDate || todayYmd(),
         agreedPayment: parsed.agreedPayment ?? 0,
         totalMoneySpent: 0,
         totalMoneyReceived: 0,
         targetProfit: parsed.targetProfit ?? 0,
-        isComplete: parsed.isComplete ?? false,
+        isComplete,
         isBilled: parsed.isBilled ?? false,
         notes: parsed.notes ?? "",
         source: "hermes-agent",
@@ -289,25 +343,44 @@ export async function createProject(agent: AuthenticatedAgentContext, rawPayload
 export async function updateProject(agent: AuthenticatedAgentContext, rawPayload: unknown) {
     const parsed = updateProjectSchema.parse(rawPayload);
     const db = getAdminDb();
-    const docRef = db
-        .collection("users")
-        .doc(agent.ownerUid)
-        .collection("projects")
-        .doc(parsed.id);
+    const docPath = `users/${agent.ownerUid}/projects/${parsed.id}`;
+    const docRef = db.doc(docPath);
     const snap = await docRef.get();
     if (!snap.exists) throw new ResourceNotFoundError("Belirtilen proje bulunamadı.");
 
     const prev = snap.data() || {};
+
+    // Automatic pre-update backup snapshot
+    const revisionId = await saveAgentRevision({
+        ownerUid: agent.ownerUid,
+        entityType: "project",
+        documentPath: docPath,
+        documentId: parsed.id,
+        projectId: parsed.id,
+        title: String(prev.name || "Proje"),
+        summary: `Proje güncellenmeden önce otomatik yedek alındı (Önceki anlaşılan: ₺${Number(prev.agreedPayment || 0).toLocaleString("tr-TR")})`,
+        tokenId: agent.tokenId,
+        tokenLabel: agent.tokenLabel,
+        previousData: prev,
+    });
+
     const updates: Record<string, unknown> = {
         lastModifiedBy: agentMeta(agent),
         updatedAt: FieldValue.serverTimestamp(),
     };
     if (parsed.name !== undefined) updates.name = parsed.name;
     if (parsed.type !== undefined) updates.type = parsed.type;
+    if (parsed.stage !== undefined) {
+        updates.stage = parsed.stage;
+        updates.isComplete = parsed.stage === "completed";
+    }
     if (parsed.startDate !== undefined) updates.startDate = parsed.startDate;
     if (parsed.agreedPayment !== undefined) updates.agreedPayment = parsed.agreedPayment;
     if (parsed.targetProfit !== undefined) updates.targetProfit = parsed.targetProfit;
-    if (parsed.isComplete !== undefined) updates.isComplete = parsed.isComplete;
+    if (parsed.isComplete !== undefined && parsed.stage === undefined) {
+        updates.isComplete = parsed.isComplete;
+        updates.stage = parsed.isComplete ? "completed" : "in_progress";
+    }
     if (parsed.isBilled !== undefined) updates.isBilled = parsed.isBilled;
     if (parsed.notes !== undefined) updates.notes = parsed.notes;
 
@@ -319,16 +392,21 @@ export async function updateProject(agent: AuthenticatedAgentContext, rawPayload
         action: "project.update",
         resource: "projects",
         resourceId: parsed.id,
-        summary: `Proje güncellendi: "${parsed.name ?? prev.name}"`,
+        summary: `Proje güncellendi: "${parsed.name ?? prev.name}" (Yedek alındı)`,
         before: { name: prev.name, isComplete: prev.isComplete, agreedPayment: prev.agreedPayment },
         after: cleanUndefined({
             name: parsed.name ?? prev.name,
             isComplete: parsed.isComplete ?? prev.isComplete,
             agreedPayment: parsed.agreedPayment ?? prev.agreedPayment,
+            revisionId,
         }),
     });
 
-    return { id: parsed.id, updatedFields: Object.keys(parsed).filter((k) => k !== "id") };
+    return {
+        id: parsed.id,
+        updatedFields: Object.keys(parsed).filter((k) => k !== "id"),
+        backupRevisionId: revisionId,
+    };
 }
 
 export async function createProjectNote(agent: AuthenticatedAgentContext, rawPayload: unknown) {
@@ -503,6 +581,7 @@ export const createProposalSchema = z
         clientAddress: z.string().trim().max(500).optional(),
         isBilled: z.boolean().optional(),
         showOnlyTotal: z.boolean().optional(),
+        status: z.enum(PROPOSAL_STATUS_VALUES).optional(),
         notes: z.string().max(4000).optional(),
         items: z.array(proposalItemSchema).min(1, "Teklifte en az 1 kalem olmalıdır.").max(100),
     })
@@ -521,6 +600,7 @@ export const updateProposalSchema = z
         clientAddress: z.string().trim().max(500).optional(),
         isBilled: z.boolean().optional(),
         showOnlyTotal: z.boolean().optional(),
+        status: z.enum(PROPOSAL_STATUS_VALUES).optional(),
         notes: z.string().max(4000).optional(),
         items: z.array(proposalItemSchema).min(1).max(100).optional(),
     })
@@ -632,6 +712,7 @@ export async function listProposals(ownerUid: string, options?: { projectId?: st
                 totalAmount: String(d.totalAmount || "0,00"),
                 itemCount: Number(d.itemCount) || (d.data?.items?.length ?? 0),
                 isBilled: Boolean(d.isBilled ?? d.data?.isBilled),
+                status: resolveProposalStatus(d.status),
                 clientName: String(d.data?.clientName || ""),
                 updatedAt: toIso(d.updatedAt),
                 createdAt: toIso(d.createdAt),
@@ -667,6 +748,7 @@ export async function getProposal(ownerUid: string, projectId: string, proposalI
         totalAmount: String(d.totalAmount || "0,00"),
         itemCount: Number(d.itemCount) || (d.data?.items?.length ?? 0),
         isBilled: Boolean(d.isBilled ?? d.data?.isBilled),
+        status: resolveProposalStatus(d.status),
         data: d.data || null,
         updatedAt: toIso(d.updatedAt),
         createdAt: toIso(d.createdAt),
@@ -702,6 +784,8 @@ export async function createProposal(agent: AuthenticatedAgentContext, rawPayloa
         notes: parsed.notes || "",
     };
 
+    const status = parsed.status || "draft";
+
     const docRef = await projRef.collection("invoices").add({
         projectId: parsed.projectId,
         projectName,
@@ -710,6 +794,7 @@ export async function createProposal(agent: AuthenticatedAgentContext, rawPayloa
         totalAmount: computedTotal,
         itemCount: normalizedItems.length,
         isBilled,
+        status,
         data: invoiceData,
         source: "hermes-agent",
         lastModifiedBy: agentMeta(agent),
@@ -786,6 +871,7 @@ export async function updateProposal(agent: AuthenticatedAgentContext, rawPayloa
     };
 
     const nextName = parsed.name ?? String(prev.name || "İsimsiz Teklif");
+    const nextStatus = parsed.status ?? resolveProposalStatus(prev.status);
 
     await docRef.update({
         name: nextName,
@@ -793,6 +879,7 @@ export async function updateProposal(agent: AuthenticatedAgentContext, rawPayloa
         totalAmount: computedTotal,
         itemCount: nextItems.length,
         isBilled: nextIsBilled,
+        status: nextStatus,
         data: mergedData,
         lastModifiedBy: agentMeta(agent),
         updatedAt: FieldValue.serverTimestamp(),
@@ -1196,6 +1283,8 @@ export const createContractSchema = z
             .strict(),
         items: z.array(contractScopeItemSchema).min(1, "En az 1 iş kapsamı kalemi gereklidir.").max(100),
         isInvoiced: z.boolean().default(true),
+        contractKind: z.enum(CONTRACT_KIND_VALUES).default("main"),
+        status: z.enum(CONTRACT_STATUS_VALUES).default("draft"),
         vatMode: z.enum(["excluded", "included"]).default("excluded"),
         vatRate: z.number().min(0).max(100).default(20),
         showItemPrices: z.boolean().default(false),
@@ -1220,11 +1309,14 @@ export const updateContractSchema = z
         contractCode: z.string().trim().max(80).optional(),
         contractDate: z.string().trim().max(32).optional(),
         projectName: z.string().trim().min(1).max(200).optional(),
+        projectId: z.string().trim().max(128).optional(),
         propertyAddress: z.string().trim().max(500).optional(),
         authorizedSigner: z.string().trim().max(160).optional(),
         client: contractClientPatchSchema.optional(),
         items: z.array(contractScopeItemSchema).min(1).max(100).optional(),
         isInvoiced: z.boolean().optional(),
+        contractKind: z.enum(CONTRACT_KIND_VALUES).optional(),
+        status: z.enum(CONTRACT_STATUS_VALUES).optional(),
         vatMode: z.enum(["excluded", "included"]).optional(),
         vatRate: z.number().min(0).max(100).optional(),
         showItemPrices: z.boolean().optional(),
@@ -1246,13 +1338,29 @@ function computeContractTotals(params: {
     isInvoiced: boolean;
     vatMode: "excluded" | "included";
     vatRate: number;
+    showItemPrices?: boolean;
+    manualSubtotal?: number;
 }) {
-    const subtotal = params.items.reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
+    const itemsSum = params.items.reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
+    const rawSubtotal =
+        !params.showItemPrices &&
+        params.manualSubtotal !== undefined &&
+        Number.isFinite(params.manualSubtotal)
+            ? Math.max(0, params.manualSubtotal)
+            : itemsSum;
+    const netSubtotal =
+        params.isInvoiced && params.vatMode === "included" && params.vatRate > 0
+            ? rawSubtotal / (1 + params.vatRate / 100)
+            : rawSubtotal;
     const grandTotal =
         params.isInvoiced && params.vatMode === "excluded"
-            ? Math.round(subtotal * (1 + params.vatRate / 100) * 100) / 100
-            : Math.round(subtotal * 100) / 100;
-    return { subtotal: Math.round(subtotal * 100) / 100, grandTotal };
+            ? Math.round(rawSubtotal * (1 + params.vatRate / 100) * 100) / 100
+            : Math.round(rawSubtotal * 100) / 100;
+    return {
+        rawSubtotal: Math.round(rawSubtotal * 100) / 100,
+        subtotal: Math.round(netSubtotal * 100) / 100,
+        grandTotal,
+    };
 }
 
 function validateInstallmentsTotal(installments: Array<{ percentage: number }>) {
@@ -1264,7 +1372,67 @@ function validateInstallmentsTotal(installments: Array<{ percentage: number }>) 
     }
 }
 
-export async function listContracts(ownerUid: string) {
+export async function syncProjectAgreedPaymentFromContractsAdmin(
+    ownerUid: string,
+    projectId?: string
+) {
+    if (!projectId?.trim()) return;
+    const cleanProjectId = projectId.trim();
+    try {
+        const db = getAdminDb();
+        const projectRef = db
+            .collection("users")
+            .doc(ownerUid)
+            .collection("projects")
+            .doc(cleanProjectId);
+        const projectSnap = await projectRef.get();
+        if (!projectSnap.exists) return;
+
+        const contractsSnap = await db
+            .collection("users")
+            .doc(ownerUid)
+            .collection("contracts")
+            .where("projectId", "==", cleanProjectId)
+            .get();
+
+        let signedTotal = 0;
+        let signedCount = 0;
+
+        for (const docSnap of contractsSnap.docs) {
+            const raw = docSnap.data();
+            const status = resolveContractStatus(raw.status ?? raw.data?.status);
+            if (status === "signed") {
+                signedCount += 1;
+                const netSubtotal =
+                    raw.subtotal !== undefined && Number.isFinite(Number(raw.subtotal))
+                        ? Number(raw.subtotal)
+                        : raw.data
+                          ? computeContractFinancials(raw.data as RenovationContractData).subtotal
+                          : Number(raw.grandTotal) || 0;
+                signedTotal += netSubtotal;
+            }
+        }
+
+        if (signedCount > 0) {
+            await projectRef.update({
+                agreedPayment: Math.round(signedTotal * 100) / 100,
+                agreedPaymentSyncedFromContracts: true,
+            });
+        } else if (projectSnap.data()?.agreedPaymentSyncedFromContracts) {
+            await projectRef.update({
+                agreedPayment: 0,
+                agreedPaymentSyncedFromContracts: false,
+            });
+        }
+    } catch (error) {
+        console.error("Admin agreedPayment sync error:", error);
+    }
+}
+
+export async function listContracts(
+    ownerUid: string,
+    options?: { projectId?: string; status?: string; contractKind?: string }
+) {
     const db = getAdminDb();
     const snap = await db
         .collection("users")
@@ -1274,8 +1442,14 @@ export async function listContracts(ownerUid: string) {
         .limit(100)
         .get();
 
-    return snap.docs.map((docSnap) => {
+    let items = snap.docs.map((docSnap) => {
         const d = docSnap.data();
+        const netSubtotal =
+            d.subtotal !== undefined && Number.isFinite(Number(d.subtotal))
+                ? Number(d.subtotal)
+                : d.data
+                  ? computeContractFinancials(d.data as RenovationContractData).subtotal
+                  : Number(d.grandTotal) || 0;
         return {
             id: docSnap.id,
             contractName: String(d.contractName || "İsimsiz Sözleşme"),
@@ -1285,12 +1459,26 @@ export async function listContracts(ownerUid: string) {
             clientName: String(d.clientName || d.data?.client?.name || ""),
             projectId: String(d.projectId || ""),
             proposalId: String(d.proposalId || ""),
+            subtotal: netSubtotal,
             grandTotal: Number(d.grandTotal) || 0,
             isInvoiced: Boolean(d.isInvoiced),
+            contractKind: resolveContractKind(d.contractKind ?? d.data?.contractKind),
+            status: resolveContractStatus(d.status ?? d.data?.status),
             updatedAt: toIso(d.updatedAt),
             createdAt: toIso(d.createdAt),
         };
     });
+
+    if (options?.projectId) {
+        items = items.filter((c) => c.projectId === options.projectId);
+    }
+    if (options?.status) {
+        items = items.filter((c) => c.status === options.status);
+    }
+    if (options?.contractKind) {
+        items = items.filter((c) => c.contractKind === options.contractKind);
+    }
+    return items;
 }
 
 export async function getContract(ownerUid: string, contractId: string) {
@@ -1318,6 +1506,8 @@ export async function getContract(ownerUid: string, contractId: string) {
         proposalId: String(d.proposalId || ""),
         grandTotal: Number(d.grandTotal) || 0,
         isInvoiced: Boolean(d.isInvoiced),
+        contractKind: resolveContractKind(d.contractKind ?? d.data?.contractKind),
+        status: resolveContractStatus(d.status ?? d.data?.status),
         data: d.data || null,
         updatedAt: toIso(d.updatedAt),
         createdAt: toIso(d.createdAt),
@@ -1372,6 +1562,8 @@ export async function createContract(agent: AuthenticatedAgentContext, rawPayloa
         items: normalizedItems,
         subtotal,
         isInvoiced: parsed.isInvoiced,
+        contractKind: parsed.contractKind,
+        status: parsed.status,
         vatMode: parsed.vatMode,
         vatRate: parsed.vatRate,
         showItemPrices: parsed.showItemPrices,
@@ -1399,8 +1591,11 @@ export async function createContract(agent: AuthenticatedAgentContext, rawPayloa
             clientName: contractData.client.name,
             projectId: parsed.projectId || "",
             proposalId: parsed.proposalId || "",
+            subtotal,
             grandTotal,
             isInvoiced: contractData.isInvoiced,
+            contractKind: parsed.contractKind,
+            status: parsed.status,
             googleDocId: "",
             googleDocUrl: "",
             data: contractData,
@@ -1409,6 +1604,10 @@ export async function createContract(agent: AuthenticatedAgentContext, rawPayloa
             createdAt: FieldValue.serverTimestamp(),
             updatedAt: FieldValue.serverTimestamp(),
         });
+
+    if (parsed.projectId) {
+        await syncProjectAgreedPaymentFromContractsAdmin(agent.ownerUid, parsed.projectId);
+    }
 
     await writeAgentAuditLog(agent.ownerUid, {
         tokenId: agent.tokenId,
@@ -1477,14 +1676,24 @@ export async function updateContract(agent: AuthenticatedAgentContext, rawPayloa
         : prevData.items || [];
 
     const nextIsInvoiced = parsed.isInvoiced ?? Boolean(prev.isInvoiced ?? prevData.isInvoiced ?? true);
+    const nextContractKind = parsed.contractKind ?? resolveContractKind(prev.contractKind ?? prevData.contractKind);
+    const nextStatus = parsed.status ?? resolveContractStatus(prev.status ?? prevData.status);
+    const previousProjectId = String(prev.projectId || prevData.projectId || "");
+    const nextProjectId = parsed.projectId !== undefined ? parsed.projectId : previousProjectId;
     const nextVatMode = parsed.vatMode ?? prevData.vatMode ?? "excluded";
     const nextVatRate = parsed.vatRate ?? (Number(prevData.vatRate) || 20);
+    const nextShowItemPrices = parsed.showItemPrices ?? Boolean(prevData.showItemPrices);
 
-    const { subtotal, grandTotal } = computeContractTotals({
+    const { rawSubtotal, subtotal, grandTotal } = computeContractTotals({
         items: nextItems,
         isInvoiced: nextIsInvoiced,
         vatMode: nextVatMode,
         vatRate: nextVatRate,
+        showItemPrices: nextShowItemPrices,
+        manualSubtotal:
+            !nextShowItemPrices && !parsed.items && Number.isFinite(Number(prevData.subtotal))
+                ? Number(prevData.subtotal)
+                : undefined,
     });
 
     const mergedClient = cleanUndefined({
@@ -1505,15 +1714,18 @@ export async function updateContract(agent: AuthenticatedAgentContext, rawPayloa
         contractCode: parsed.contractCode ?? prevData.contractCode ?? String(prev.contractCode || ""),
         contractDate: parsed.contractDate ?? prevData.contractDate ?? String(prev.contractDate || ""),
         projectName: parsed.projectName ?? prevData.projectName ?? String(prev.projectName || ""),
+        projectId: nextProjectId,
         propertyAddress: parsed.propertyAddress ?? prevData.propertyAddress ?? "",
         authorizedSigner: parsed.authorizedSigner ?? prevData.authorizedSigner,
         client: mergedClient,
         items: nextItems,
-        subtotal,
+        subtotal: rawSubtotal,
         isInvoiced: nextIsInvoiced,
+        contractKind: nextContractKind,
+        status: nextStatus,
         vatMode: nextVatMode,
         vatRate: nextVatRate,
-        showItemPrices: parsed.showItemPrices ?? Boolean(prevData.showItemPrices),
+        showItemPrices: nextShowItemPrices,
         showBankDetails: nextIsInvoiced
             ? true
             : (parsed.showBankDetails ?? Boolean(prevData.showBankDetails)),
@@ -1538,13 +1750,24 @@ export async function updateContract(agent: AuthenticatedAgentContext, rawPayloa
         contractCode: mergedData.contractCode,
         contractDate: mergedData.contractDate,
         projectName: mergedData.projectName,
+        projectId: nextProjectId,
         clientName: mergedData.client.name,
+        subtotal,
         grandTotal,
         isInvoiced: nextIsInvoiced,
+        contractKind: nextContractKind,
+        status: nextStatus,
         data: mergedData,
         lastModifiedBy: agentMeta(agent),
         updatedAt: FieldValue.serverTimestamp(),
     });
+
+    if (previousProjectId && previousProjectId !== nextProjectId) {
+        await syncProjectAgreedPaymentFromContractsAdmin(agent.ownerUid, previousProjectId);
+    }
+    if (nextProjectId) {
+        await syncProjectAgreedPaymentFromContractsAdmin(agent.ownerUid, nextProjectId);
+    }
 
     await writeAgentAuditLog(agent.ownerUid, {
         tokenId: agent.tokenId,
@@ -1602,7 +1825,7 @@ export const updateFinanceSchema = z
     })
     .strict();
 
-async function syncProjectFinanceTotalsAdmin(ownerUid: string, projectIdOrName?: string) {
+export async function syncProjectFinanceTotalsAdmin(ownerUid: string, projectIdOrName?: string) {
     if (!projectIdOrName?.trim()) return;
     try {
         const db = getAdminDb();
@@ -1804,17 +2027,31 @@ export async function createFinance(agent: AuthenticatedAgentContext, rawPayload
 export async function updateFinance(agent: AuthenticatedAgentContext, rawPayload: unknown) {
     const parsed = updateFinanceSchema.parse(rawPayload);
     const db = getAdminDb();
-    const docRef = db
-        .collection("users")
-        .doc(agent.ownerUid)
-        .collection("finances")
-        .doc(parsed.id);
+    const docPath = `users/${agent.ownerUid}/finances/${parsed.id}`;
+    const docRef = db.doc(docPath);
     const snap = await docRef.get();
     if (!snap.exists) throw new ResourceNotFoundError("Belirtilen finans kaydı bulunamadı.");
 
     const prev = snap.data() || {};
-    const nextIncome = parsed.income ?? (Number(prev.income) || 0);
-    const nextExpense = parsed.expense ?? (Number(prev.expense) || 0);
+
+    // Automatic pre-update backup snapshot
+    const prevIncome = Number(prev.income) || 0;
+    const prevExpense = Number(prev.expense) || 0;
+    const revisionId = await saveAgentRevision({
+        ownerUid: agent.ownerUid,
+        entityType: "finance",
+        documentPath: docPath,
+        documentId: parsed.id,
+        projectId: prev.projectId ? String(prev.projectId) : null,
+        title: String(prev.explanation || "Finans Kaydı"),
+        summary: `Finans kaydı güncellenmeden önce otomatik yedek alındı (Önceki: ${prevIncome >= prevExpense ? `+₺${prevIncome.toLocaleString("tr-TR")}` : `-₺${prevExpense.toLocaleString("tr-TR")}`} · ${prev.status || "Completed"})`,
+        tokenId: agent.tokenId,
+        tokenLabel: agent.tokenLabel,
+        previousData: prev,
+    });
+
+    const nextIncome = parsed.income ?? prevIncome;
+    const nextExpense = parsed.expense ?? prevExpense;
     const nextSummary = nextIncome - nextExpense;
     const nextCategory = parsed.category ?? String(prev.catagory ?? prev.category ?? "General");
     const nextExplanation = parsed.explanation ?? String(prev.explanation || "");
@@ -1849,10 +2086,17 @@ export async function updateFinance(agent: AuthenticatedAgentContext, rawPayload
         action: "finance.update",
         resource: "finance",
         resourceId: parsed.id,
-        summary: `Finans kaydı güncellendi: "${nextExplanation}" (Durum: ${nextStatus})`,
+        summary: `Finans kaydı güncellendi: "${nextExplanation}" (Durum: ${nextStatus} · Yedek alındı)`,
         before: { income: prev.income, expense: prev.expense, status: prev.status },
-        after: { income: nextIncome, expense: nextExpense, status: nextStatus },
+        after: { income: nextIncome, expense: nextExpense, status: nextStatus, revisionId },
     });
 
-    return { id: parsed.id, income: nextIncome, expense: nextExpense, summary: nextSummary, status: nextStatus };
+    return {
+        id: parsed.id,
+        income: nextIncome,
+        expense: nextExpense,
+        summary: nextSummary,
+        status: nextStatus,
+        backupRevisionId: revisionId,
+    };
 }

@@ -292,13 +292,26 @@ const MCP_TOOLS: McpToolDefinition[] = [
     // ================= PROJECTS =================
     {
         name: "list_projects",
-        description: "List all user projects with financial totals, status, and notes.",
+        description: "List all user projects with stage, financial totals, status, and notes.",
         requiredScope: "projects:read",
         kind: "read",
         inputSchema: {
             type: "object",
             properties: {
                 isComplete: { type: "boolean", description: "Optional filter by completion status" },
+                stage: {
+                    type: "string",
+                    enum: [
+                        "discovery",
+                        "proposal",
+                        "contract",
+                        "in_progress",
+                        "completed",
+                        "on_hold",
+                        "cancelled",
+                    ],
+                    description: "Optional filter by project stage",
+                },
             },
             additionalProperties: false,
         },
@@ -306,7 +319,7 @@ const MCP_TOOLS: McpToolDefinition[] = [
     {
         name: "get_project_details",
         description:
-            "Get full details of a single project including its notes and tasks (and proposals/calculations if proposals:read is enabled).",
+            "Get full details of a single project including stage, notes, tasks, linked proposals/calculations (if proposals:read), and linked contracts (if contracts:read).",
         requiredScope: "projects:read",
         kind: "read",
         inputSchema: {
@@ -328,6 +341,18 @@ const MCP_TOOLS: McpToolDefinition[] = [
             properties: {
                 name: { type: "string" },
                 type: { type: "string", enum: ["Drawing", "Modelling", "Renovation"] },
+                stage: {
+                    type: "string",
+                    enum: [
+                        "discovery",
+                        "proposal",
+                        "contract",
+                        "in_progress",
+                        "completed",
+                        "on_hold",
+                        "cancelled",
+                    ],
+                },
                 startDate: { type: "string", description: "YYYY-MM-DD" },
                 agreedPayment: { type: "number" },
                 targetProfit: { type: "number" },
@@ -341,7 +366,7 @@ const MCP_TOOLS: McpToolDefinition[] = [
     },
     {
         name: "update_project",
-        description: "Update an existing project's details, status, payment, or notes.",
+        description: "Update an existing project's name, stage, details, payment, or notes.",
         requiredScope: "projects:write",
         kind: "write",
         inputSchema: {
@@ -350,6 +375,18 @@ const MCP_TOOLS: McpToolDefinition[] = [
                 id: { type: "string", description: "Project document ID" },
                 name: { type: "string" },
                 type: { type: "string", enum: ["Drawing", "Modelling", "Renovation"] },
+                stage: {
+                    type: "string",
+                    enum: [
+                        "discovery",
+                        "proposal",
+                        "contract",
+                        "in_progress",
+                        "completed",
+                        "on_hold",
+                        "cancelled",
+                    ],
+                },
                 startDate: { type: "string", description: "YYYY-MM-DD" },
                 agreedPayment: { type: "number" },
                 targetProfit: { type: "number" },
@@ -474,6 +511,10 @@ const MCP_TOOLS: McpToolDefinition[] = [
                 clientAddress: { type: "string" },
                 isBilled: { type: "boolean" },
                 showOnlyTotal: { type: "boolean" },
+                status: {
+                    type: "string",
+                    enum: ["draft", "sent", "revised", "approved", "rejected"],
+                },
                 notes: { type: "string" },
                 items: {
                     type: "array",
@@ -515,6 +556,10 @@ const MCP_TOOLS: McpToolDefinition[] = [
                 clientAddress: { type: "string" },
                 isBilled: { type: "boolean" },
                 showOnlyTotal: { type: "boolean" },
+                status: {
+                    type: "string",
+                    enum: ["draft", "sent", "revised", "approved", "rejected"],
+                },
                 notes: { type: "string" },
                 items: {
                     type: "array",
@@ -672,12 +717,20 @@ const MCP_TOOLS: McpToolDefinition[] = [
     // ================= CONTRACTS =================
     {
         name: "list_contracts",
-        description: "List saved renovation contracts with client name, project, date, and grand total.",
+        description:
+            "List saved renovation contracts with kind (main/addendum), status, client name, project, date, and grand total.",
         requiredScope: "contracts:read",
         kind: "read",
         inputSchema: {
             type: "object",
-            properties: {},
+            properties: {
+                projectId: { type: "string", description: "Optional project ID filter" },
+                status: {
+                    type: "string",
+                    enum: ["draft", "pending_signature", "signed", "superseded"],
+                },
+                contractKind: { type: "string", enum: ["main", "addendum"] },
+            },
             additionalProperties: false,
         },
     },
@@ -740,6 +793,11 @@ const MCP_TOOLS: McpToolDefinition[] = [
                     },
                 },
                 isInvoiced: { type: "boolean" },
+                contractKind: { type: "string", enum: ["main", "addendum"] },
+                status: {
+                    type: "string",
+                    enum: ["draft", "pending_signature", "signed", "superseded"],
+                },
                 vatMode: { type: "string", enum: ["excluded", "included"] },
                 vatRate: { type: "number" },
                 showItemPrices: { type: "boolean" },
@@ -783,6 +841,7 @@ const MCP_TOOLS: McpToolDefinition[] = [
                 contractCode: { type: "string" },
                 contractDate: { type: "string", description: "DD.MM.YYYY" },
                 projectName: { type: "string" },
+                projectId: { type: "string" },
                 propertyAddress: { type: "string" },
                 authorizedSigner: { type: "string" },
                 client: {
@@ -813,6 +872,11 @@ const MCP_TOOLS: McpToolDefinition[] = [
                     },
                 },
                 isInvoiced: { type: "boolean" },
+                contractKind: { type: "string", enum: ["main", "addendum"] },
+                status: {
+                    type: "string",
+                    enum: ["draft", "pending_signature", "signed", "superseded"],
+                },
                 vatMode: { type: "string", enum: ["excluded", "included"] },
                 vatRate: { type: "number" },
                 showItemPrices: { type: "boolean" },
@@ -1082,12 +1146,16 @@ export async function POST(req: NextRequest) {
                 output = await listProjects(auth.agent.ownerUid, {
                     isComplete:
                         typeof args.isComplete === "boolean" ? args.isComplete : undefined,
+                    stage: typeof args.stage === "string" ? args.stage : undefined,
                 });
             } else if (toolName === "get_project_details") {
                 output = await getProjectDetails(
                     auth.agent.ownerUid,
                     String(args.projectId || ""),
-                    { includeProposals: auth.agent.scopes.includes("proposals:read") }
+                    {
+                        includeProposals: auth.agent.scopes.includes("proposals:read"),
+                        includeContracts: auth.agent.scopes.includes("contracts:read"),
+                    }
                 );
             } else if (toolName === "create_project") {
                 output = await createProject(auth.agent, args);
@@ -1137,7 +1205,12 @@ export async function POST(req: NextRequest) {
             }
             // Contracts tools
             else if (toolName === "list_contracts") {
-                output = await listContracts(auth.agent.ownerUid);
+                output = await listContracts(auth.agent.ownerUid, {
+                    projectId: typeof args.projectId === "string" ? args.projectId : undefined,
+                    status: typeof args.status === "string" ? args.status : undefined,
+                    contractKind:
+                        typeof args.contractKind === "string" ? args.contractKind : undefined,
+                });
             } else if (toolName === "get_contract") {
                 output = await getContract(auth.agent.ownerUid, String(args.id || ""));
             } else if (toolName === "create_contract") {

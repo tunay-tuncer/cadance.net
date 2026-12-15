@@ -11,6 +11,7 @@ import {
   normalizeScopeItems,
   toTrUpper,
 } from "./contractUtils";
+import { amountToTurkishWords } from "@/lib/format/turkishCurrencyWords";
 
 const escapeHtml = (input: string): string => {
   return (input || "")
@@ -160,10 +161,16 @@ export function buildContractHtml(
       <tbody>
         ${paymentRowsHtml}
         <tr style="background:#f8fafc;">
-          <td colspan="2" style="padding:7pt 7pt;text-align:right;font-size:8.5pt;font-weight:700;color:#18181b;border-top:1pt solid #e2e8f0;">${paymentTotalLabel}</td>
-          <td style="padding:7pt 7pt;text-align:center;font-size:8.5pt;font-weight:700;color:#2972f5;border-top:1pt solid #e2e8f0;">%${financials.installmentTotalPercent}</td>
+          <td colspan="3" style="padding:7pt 7pt;text-align:right;font-size:8.5pt;font-weight:700;color:#18181b;border-top:1pt solid #e2e8f0;">${paymentTotalLabel}</td>
           <td style="padding:7pt 7pt;text-align:right;font-size:9.5pt;font-weight:700;color:#2972f5;border-top:1pt solid #e2e8f0;white-space:nowrap;">₺ ${financials.formattedGrandTotal}</td>
         </tr>
+        ${
+          financials.grandTotal > 0
+            ? `<tr style="background:#ffffff;">
+          <td colspan="4" style="padding:5.5pt 7pt;text-align:right;font-size:7.5pt;font-weight:700;color:#3f3f46;border-top:0.5pt solid #e4e4e7;letter-spacing:0.25pt;">YAZIYLA: ${escapeHtml(amountToTurkishWords(financials.grandTotal))}</td>
+        </tr>`
+            : ""
+        }
       </tbody>
     </table>
   `;

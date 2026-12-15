@@ -2,6 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { verifyAuthorizedUserFromRequest } from "@/lib/auth/serverAuth";
 import { isFirebaseAdminConfigured } from "@/lib/firebase-admin/admin";
 import { restoreAgentRevision } from "@/lib/agent/revisionStore";
+import {
+    syncProjectAgreedPaymentFromContractsAdmin,
+    syncProjectFinanceTotalsAdmin,
+} from "@/lib/agent/workspaceService";
 
 export async function POST(
     req: NextRequest,
@@ -41,6 +45,23 @@ export async function POST(
                 { error: "Belirtilen yedek kaydı bulunamadı." },
                 { status: 404 }
             );
+        }
+
+        // Re-sync linked project totals after restoring a contract or finance record
+        if (result.entityType === "contract" && result.projectId) {
+            await syncProjectAgreedPaymentFromContractsAdmin(
+                authResult.user.uid,
+                result.projectId
+            );
+        } else if (result.entityType === "finance") {
+            const snap = result.snapshot || {};
+            const target =
+                result.projectId ||
+                (typeof snap.projectId === "string" && snap.projectId) ||
+                (typeof snap.explanation === "string" ? snap.explanation : "");
+            if (target) {
+                await syncProjectFinanceTotalsAdmin(authResult.user.uid, target);
+            }
         }
 
         return NextResponse.json(

@@ -4,15 +4,26 @@ import {
   updateDoc,
   deleteDoc,
   doc,
+  getDoc,
   getDocs,
   query,
+  where,
   orderBy,
   onSnapshot,
   serverTimestamp,
   Timestamp,
 } from "firebase/firestore";
 import { db } from "./client";
-import { RenovationContractData } from "@/types/contract";
+import {
+  ContractKind,
+  ContractStatus,
+  RenovationContractData,
+} from "@/types/contract";
+import {
+  resolveContractKind,
+  resolveContractStatus,
+} from "@/constants/workflowStatus";
+import { computeContractFinancials } from "@/lib/contracts/contractUtils";
 import { ProjectItem } from "./projectService";
 import { ProjectInvoiceRecord } from "./projectInvoiceService";
 import { ProjectCalculationRecord } from "./projectCalculationService";
@@ -27,8 +38,11 @@ export interface SavedContractRecord {
   clientName: string;
   projectId?: string;
   proposalId?: string;
+  subtotal: number; // KDV hariç net bedel
   grandTotal: number;
   isInvoiced: boolean;
+  contractKind: ContractKind;
+  status: ContractStatus;
   googleDocId?: string;
   googleDocUrl?: string;
   data: RenovationContractData;
@@ -44,8 +58,11 @@ export type SaveContractPayload = {
   clientName: string;
   projectId?: string;
   proposalId?: string;
+  subtotal?: number;
   grandTotal: number;
   isInvoiced: boolean;
+  contractKind?: ContractKind;
+  status?: ContractStatus;
   googleDocId?: string;
   googleDocUrl?: string;
   data: RenovationContractData;
@@ -95,6 +112,10 @@ export const subscribeToUserContracts = (
     docs.map((docSnap) => {
       const raw = docSnap.data();
       const contractData = (raw.data || {}) as RenovationContractData;
+      const computedSubtotal =
+        raw.subtotal !== undefined && Number.isFinite(Number(raw.subtotal))
+          ? Number(raw.subtotal)
+          : computeContractFinancials(contractData).subtotal;
       return {
         id: docSnap.id,
         contractName:
@@ -111,8 +132,11 @@ export const subscribeToUserContracts = (
           (raw.clientName as string) || contractData.client?.name || "",
         projectId: (raw.projectId as string) || contractData.projectId || "",
         proposalId: (raw.proposalId as string) || contractData.proposalId || "",
+        subtotal: computedSubtotal,
         grandTotal: Number(raw.grandTotal) || 0,
         isInvoiced: Boolean(raw.isInvoiced ?? contractData.isInvoiced ?? true),
+        contractKind: resolveContractKind(raw.contractKind ?? contractData.contractKind),
+        status: resolveContractStatus(raw.status ?? contractData.status),
         googleDocId:
           (raw.googleDocId as string) || contractData.googleDocId || "",
         googleDocUrl:
@@ -120,6 +144,9 @@ export const subscribeToUserContracts = (
         data: {
           ...contractData,
           id: docSnap.id,
+          projectId: (raw.projectId as string) || contractData.projectId || "",
+          contractKind: resolveContractKind(raw.contractKind ?? contractData.contractKind),
+          status: resolveContractStatus(raw.status ?? contractData.status),
           googleDocId:
             (raw.googleDocId as string) || contractData.googleDocId || "",
           googleDocUrl:
@@ -170,11 +197,69 @@ export const subscribeToUserContracts = (
   };
 };
 
+/**
+ * Recalculates a project's `agreedPayment` from all linked contracts with status === 'signed'
+ * (sum of Main + Addendum signed contracts). Preserves manual agreedPayment on projects
+ * that have never had a signed contract.
+ */
+export const syncProjectAgreedPaymentFromContracts = async (
+  userId: string,
+  projectId?: string
+): Promise<void> => {
+  if (!userId || !projectId?.trim()) return;
+  const cleanProjectId = projectId.trim();
+
+  try {
+    const projectRef = doc(db, "users", userId, "projects", cleanProjectId);
+    const projectSnap = await getDoc(projectRef);
+    if (!projectSnap.exists()) return;
+
+    const contractsRef = collection(db, "users", userId, CONTRACTS_COLLECTION);
+    const q = query(contractsRef, where("projectId", "==", cleanProjectId));
+    const snap = await getDocs(q);
+
+    let signedTotal = 0;
+    let signedCount = 0;
+
+    for (const docSnap of snap.docs) {
+      const raw = docSnap.data();
+      const status = resolveContractStatus(raw.status ?? raw.data?.status);
+      if (status === "signed") {
+        signedCount += 1;
+        const netSubtotal =
+          raw.subtotal !== undefined && Number.isFinite(Number(raw.subtotal))
+            ? Number(raw.subtotal)
+            : raw.data
+              ? computeContractFinancials(raw.data as RenovationContractData).subtotal
+              : Number(raw.grandTotal) || 0;
+        signedTotal += netSubtotal;
+      }
+    }
+
+    if (signedCount > 0) {
+      await updateDoc(projectRef, {
+        agreedPayment: Math.round(signedTotal * 100) / 100,
+        agreedPaymentSyncedFromContracts: true,
+      });
+    } else if (projectSnap.data()?.agreedPaymentSyncedFromContracts) {
+      await updateDoc(projectRef, {
+        agreedPayment: 0,
+        agreedPaymentSyncedFromContracts: false,
+      });
+    }
+  } catch (error) {
+    console.error("Error syncing project agreedPayment from contracts:", error);
+  }
+};
+
 export const addUserContract = async (
   userId: string,
   payload: SaveContractPayload
 ): Promise<string> => {
   if (!userId) throw new Error("Kullanıcı oturumu bulunamadı.");
+
+  const contractKind = resolveContractKind(payload.contractKind ?? payload.data?.contractKind);
+  const status = resolveContractStatus(payload.status ?? payload.data?.status);
 
   const contractsRef = collection(db, "users", userId, CONTRACTS_COLLECTION);
   const cleaned = cleanForFirestore({
@@ -185,11 +270,22 @@ export const addUserContract = async (
     clientName: payload.clientName || "",
     projectId: payload.projectId || "",
     proposalId: payload.proposalId || "",
+    subtotal:
+      payload.subtotal !== undefined
+        ? Number(payload.subtotal) || 0
+        : computeContractFinancials(payload.data).subtotal,
     grandTotal: Number(payload.grandTotal) || 0,
     isInvoiced: Boolean(payload.isInvoiced),
+    contractKind,
+    status,
     googleDocId: payload.googleDocId || "",
     googleDocUrl: payload.googleDocUrl || "",
-    data: payload.data,
+    data: {
+      ...payload.data,
+      projectId: payload.projectId || payload.data?.projectId || "",
+      contractKind,
+      status,
+    },
   });
 
   const docRef = await addDoc(contractsRef, {
@@ -197,6 +293,10 @@ export const addUserContract = async (
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   });
+
+  if (cleaned.projectId) {
+    await syncProjectAgreedPaymentFromContracts(userId, cleaned.projectId);
+  }
 
   return docRef.id;
 };
@@ -211,12 +311,80 @@ export const updateUserContract = async (
   }
 
   const docRef = doc(db, "users", userId, CONTRACTS_COLLECTION, contractId);
+  const existingSnap = await getDoc(docRef);
+  const previousProjectId = existingSnap.exists()
+    ? String(existingSnap.data()?.projectId || "")
+    : "";
+
   const cleaned = cleanForFirestore(updates);
 
   await updateDoc(docRef, {
     ...cleaned,
     updatedAt: serverTimestamp(),
   });
+
+  const nextProjectId =
+    updates.projectId !== undefined ? String(updates.projectId || "") : previousProjectId;
+
+  if (previousProjectId && previousProjectId !== nextProjectId) {
+    await syncProjectAgreedPaymentFromContracts(userId, previousProjectId);
+  }
+  if (nextProjectId) {
+    await syncProjectAgreedPaymentFromContracts(userId, nextProjectId);
+  }
+};
+
+/**
+ * Quick update for contract kind, status, or project link (e.g. from Project Detail page).
+ * Automatically recalculates the linked project(s)' agreedPayment.
+ */
+export const updateUserContractMeta = async (
+  userId: string,
+  contractId: string,
+  meta: {
+    contractKind?: ContractKind;
+    status?: ContractStatus;
+    projectId?: string;
+    projectName?: string;
+  }
+): Promise<void> => {
+  if (!userId || !contractId) return;
+
+  const docRef = doc(db, "users", userId, CONTRACTS_COLLECTION, contractId);
+  const snap = await getDoc(docRef);
+  if (!snap.exists()) return;
+
+  const raw = snap.data() || {};
+  const previousProjectId = String(raw.projectId || "");
+  const existingData = (raw.data || {}) as RenovationContractData;
+
+  const nextKind = meta.contractKind ?? resolveContractKind(raw.contractKind ?? existingData.contractKind);
+  const nextStatus = meta.status ?? resolveContractStatus(raw.status ?? existingData.status);
+  const nextProjectId = meta.projectId !== undefined ? meta.projectId : previousProjectId;
+  const nextProjectName =
+    meta.projectName !== undefined ? meta.projectName : String(raw.projectName || existingData.projectName || "");
+
+  await updateDoc(docRef, {
+    contractKind: nextKind,
+    status: nextStatus,
+    projectId: nextProjectId,
+    projectName: nextProjectName,
+    data: cleanForFirestore({
+      ...existingData,
+      projectId: nextProjectId,
+      projectName: nextProjectName,
+      contractKind: nextKind,
+      status: nextStatus,
+    }),
+    updatedAt: serverTimestamp(),
+  });
+
+  if (previousProjectId && previousProjectId !== nextProjectId) {
+    await syncProjectAgreedPaymentFromContracts(userId, previousProjectId);
+  }
+  if (nextProjectId) {
+    await syncProjectAgreedPaymentFromContracts(userId, nextProjectId);
+  }
 };
 
 export const deleteUserContract = async (
@@ -228,7 +396,14 @@ export const deleteUserContract = async (
   }
 
   const docRef = doc(db, "users", userId, CONTRACTS_COLLECTION, contractId);
+  const snap = await getDoc(docRef);
+  const linkedProjectId = snap.exists() ? String(snap.data()?.projectId || "") : "";
+
   await deleteDoc(docRef);
+
+  if (linkedProjectId) {
+    await syncProjectAgreedPaymentFromContracts(userId, linkedProjectId);
+  }
 };
 
 export interface AggregatedProposalOption extends ProjectInvoiceRecord {

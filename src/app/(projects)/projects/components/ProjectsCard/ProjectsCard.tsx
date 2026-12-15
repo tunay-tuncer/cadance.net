@@ -13,14 +13,16 @@ import {
 } from "react-icons/md";
 import {
     ProjectItem,
+    ProjectStage,
     ProjectType,
     subscribeToUserProjects,
     addProjectToUser,
-    toggleUserProjectComplete,
     toggleUserProjectBilled,
     updateUserProject,
     deleteUserProject,
 } from "@/lib/fireabase/projectService";
+import { PROJECT_STAGES } from "@/constants/workflowStatus";
+import StatusDropdown from "@/components/ui/StatusDropdown/StatusDropdown";
 import {
     FinanceItem,
     isRealizedFinanceStatus,
@@ -41,6 +43,8 @@ const ProjectsCard = () => {
     // Form states
     const [projectName, setProjectName] = useState<string>("");
     const [projectType, setProjectType] = useState<ProjectType>("Renovation");
+    const [projectStage, setProjectStage] = useState<ProjectStage>("discovery");
+    const [stageFilter, setStageFilter] = useState<ProjectStage | "all">("all");
     const [agreedPayment, setAgreedPayment] = useState<string>("");
     const [startDate, setStartDate] = useState<string>(format(new Date(), "yyyy-MM-dd"));
     const [isBilled, setIsBilled] = useState<boolean>(false);
@@ -104,8 +108,17 @@ const ProjectsCard = () => {
     const isLoading = user ? loading : false;
 
     // Derived project lists
-    const activeProjects = currentProjects.filter((p) => !p.isComplete);
-    const completedProjects = currentProjects.filter((p) => p.isComplete);
+    const filteredProjects =
+        stageFilter === "all"
+            ? currentProjects
+            : currentProjects.filter((p) => p.stage === stageFilter);
+    const activeProjects = filteredProjects.filter(
+        (p) => !p.isComplete && p.stage !== "cancelled"
+    );
+    const completedProjects = filteredProjects.filter((p) => p.isComplete);
+    const cancelledProjects = filteredProjects.filter(
+        (p) => !p.isComplete && p.stage === "cancelled"
+    );
 
     // Add project handler (received and spent start at 0 and derive strictly from finance records)
     const handleAddProject = async (e?: React.FormEvent) => {
@@ -117,17 +130,19 @@ const ProjectsCard = () => {
             await addProjectToUser(user.uid, {
                 name: projectName.trim(),
                 type: projectType,
+                stage: projectStage,
                 startDate: startDate || format(new Date(), "yyyy-MM-dd"),
                 agreedPayment: Number(agreedPayment) || 0,
                 totalMoneyReceived: 0,
                 totalMoneySpent: 0,
                 isBilled: isBilled,
-                isComplete: false,
+                isComplete: projectStage === "completed",
             });
 
             // Reset inputs
             setProjectName("");
             setProjectType("Renovation");
+            setProjectStage("discovery");
             setAgreedPayment("");
             setIsBilled(false);
             setShowAdvanced(false);
@@ -142,15 +157,6 @@ const ProjectsCard = () => {
         if (e.key === "Enter" && !showAdvanced) {
             e.preventDefault();
             handleAddProject();
-        }
-    };
-
-    const handleToggleComplete = async (id: string, currentStatus: boolean) => {
-        if (!user?.uid) return;
-        try {
-            await toggleUserProjectComplete(user.uid, id, currentStatus);
-        } catch (error) {
-            console.error("Error toggling completion:", error);
         }
     };
 
@@ -245,6 +251,17 @@ const ProjectsCard = () => {
                     <div className={styles.advancedFieldsContainer}>
                         <div className={styles.advancedGrid}>
                             <div className={styles.inputGroup}>
+                                <label className={styles.fieldLabel}>Proje Aşaması</label>
+                                <StatusDropdown
+                                    options={PROJECT_STAGES}
+                                    value={projectStage}
+                                    onChange={setProjectStage}
+                                    variant="field"
+                                    ariaLabel="Proje aşaması"
+                                />
+                            </div>
+
+                            <div className={styles.inputGroup}>
                                 <label className={styles.fieldLabel}>Proje Türü</label>
                                 <ProjectTypeDropdown value={projectType} onChange={setProjectType} />
                             </div>
@@ -298,6 +315,47 @@ const ProjectsCard = () => {
                 )}
             </form>
 
+            {/* STAGE FILTER CHIPS */}
+            {!isLoading && currentProjects.length > 0 && (
+                <div className={styles.stageFilterBar}>
+                    <button
+                        type="button"
+                        className={`${styles.stageFilterChip} ${
+                            stageFilter === "all" ? styles.stageFilterChipActive : ""
+                        }`}
+                        onClick={() => setStageFilter("all")}
+                    >
+                        <span>Tümü</span>
+                        <span className={styles.stageFilterCount}>({currentProjects.length})</span>
+                    </button>
+                    {PROJECT_STAGES.map((opt) => {
+                        const count = currentProjects.filter((p) => p.stage === opt.value).length;
+                        if (count === 0 && stageFilter !== opt.value) return null;
+                        const active = stageFilter === opt.value;
+                        return (
+                            <button
+                                key={opt.value}
+                                type="button"
+                                className={styles.stageFilterChip}
+                                onClick={() => setStageFilter(opt.value)}
+                                style={
+                                    active
+                                        ? {
+                                              color: opt.color,
+                                              backgroundColor: opt.bg,
+                                              borderColor: opt.border,
+                                          }
+                                        : undefined
+                                }
+                            >
+                                <span>{opt.shortLabel}</span>
+                                <span className={styles.stageFilterCount}>({count})</span>
+                            </button>
+                        );
+                    })}
+                </div>
+            )}
+
             {/* PROJECTS LIST CONTAINER */}
             <div className={styles.listContainer}>
                 {isLoading && (
@@ -319,7 +377,6 @@ const ProjectsCard = () => {
                                 <ProjectItemCard
                                     key={project.id}
                                     project={project}
-                                    onToggleComplete={handleToggleComplete}
                                     onToggleBilled={handleToggleBilled}
                                     onUpdate={handleUpdateProject}
                                     onDelete={handleRequestDelete}
@@ -344,7 +401,27 @@ const ProjectsCard = () => {
                                 <ProjectItemCard
                                     key={project.id}
                                     project={project}
-                                    onToggleComplete={handleToggleComplete}
+                                    onToggleBilled={handleToggleBilled}
+                                    onUpdate={handleUpdateProject}
+                                    onDelete={handleRequestDelete}
+                                />
+                            ))}
+                        </ul>
+                    </div>
+                )}
+
+                {/* CANCELLED PROJECTS */}
+                {!isLoading && cancelledProjects.length > 0 && (
+                    <div className={styles.projectGroup}>
+                        <div className={styles.groupHeader}>
+                            <span className={styles.groupLabel}>İptal / Olumsuz</span>
+                            <span className={styles.groupBadge}>{cancelledProjects.length}</span>
+                        </div>
+                        <ul className={styles.projectsList}>
+                            {cancelledProjects.map((project) => (
+                                <ProjectItemCard
+                                    key={project.id}
+                                    project={project}
                                     onToggleBilled={handleToggleBilled}
                                     onUpdate={handleUpdateProject}
                                     onDelete={handleRequestDelete}

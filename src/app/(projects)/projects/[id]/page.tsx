@@ -29,9 +29,9 @@ import {
 import { useAuth } from "@/context/AuthContext";
 import {
     ProjectItem,
+    ProjectStage,
     ProjectType,
     subscribeToUserProject,
-    toggleUserProjectComplete,
     toggleUserProjectBilled,
     updateUserProject,
     deleteUserProject,
@@ -49,8 +49,25 @@ import {
 } from "@/lib/fireabase/projectService";
 import {
     ProjectInvoiceRecord,
+    ProposalStatus,
     subscribeToProjectInvoices,
+    updateProjectInvoiceStatus,
 } from "@/lib/fireabase/projectInvoiceService";
+import {
+    SavedContractRecord,
+    subscribeToUserContracts,
+    updateUserContractMeta,
+} from "@/lib/fireabase/contractService";
+import {
+    CONTRACT_KINDS,
+    CONTRACT_STATUSES,
+    ContractKind,
+    ContractStatus,
+    PROJECT_STAGES,
+    PROPOSAL_STATUSES,
+} from "@/constants/workflowStatus";
+import StatusDropdown from "@/components/ui/StatusDropdown/StatusDropdown";
+import CustomSelect, { SelectOption } from "@/components/ui/CustomSelect/CustomSelect";
 import {
     FinanceItem,
     isRealizedFinanceStatus,
@@ -92,8 +109,11 @@ export default function ProjectDetailPage() {
     const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
     const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
 
-    // Linked Invoices & Finances
+    // Linked Invoices, Contracts & Finances
     const [invoices, setInvoices] = useState<ProjectInvoiceRecord[]>([]);
+    const [allContracts, setAllContracts] = useState<SavedContractRecord[]>([]);
+    const [contractToLinkId, setContractToLinkId] = useState<string>("");
+    const [linkingContract, setLinkingContract] = useState<boolean>(false);
     const [finances, setFinances] = useState<FinanceItem[]>([]);
 
     // Edit Project Modal
@@ -142,12 +162,17 @@ export default function ProjectDetailPage() {
             setFinances(records);
         });
 
+        const unsubContracts = subscribeToUserContracts(user.uid, (fetchedContracts) => {
+            setAllContracts(fetchedContracts);
+        });
+
         return () => {
             unsubProject();
             unsubNotes();
             unsubTasks();
             unsubInvoices();
             unsubFinances();
+            unsubContracts();
         };
     }, [user?.uid, projectId]);
 
@@ -173,6 +198,19 @@ export default function ProjectDetailPage() {
     }
 
     const typeConfig = getProjectTypeConfig(project.type);
+
+    const linkedContracts = allContracts.filter((c) => c.projectId === project.id);
+    const linkableContracts = allContracts.filter((c) => c.projectId !== project.id);
+    const linkableContractOptions: SelectOption[] = linkableContracts.map((c) => ({
+        value: c.id,
+        label: c.contractName,
+        subtext: `${formatCurrency(c.subtotal)}${c.projectName ? ` • ${c.projectName}` : ""}`,
+    }));
+    const signedContracts = linkedContracts.filter((c) => c.status === "signed");
+    const signedContractsTotal = signedContracts.reduce(
+        (sum, c) => sum + (Number(c.subtotal) || 0),
+        0
+    );
 
     // Calculate finances linked to this project (only Completed entries count as realized received/spent)
     const linkedFinances = finances.filter(
@@ -216,11 +254,6 @@ export default function ProjectDetailPage() {
     })();
 
     // Handlers
-    const handleToggleComplete = async () => {
-        if (!user?.uid) return;
-        await toggleUserProjectComplete(user.uid, project.id, project.isComplete);
-    };
-
     const handleToggleBilled = async () => {
         if (!user?.uid) return;
         await toggleUserProjectBilled(user.uid, project.id, project.isBilled);
@@ -334,6 +367,66 @@ export default function ProjectDetailPage() {
         }
     };
 
+    const handleStageChange = async (nextStage: ProjectStage) => {
+        if (!user?.uid) return;
+        try {
+            await updateUserProject(user.uid, project.id, { stage: nextStage });
+        } catch (err) {
+            console.error("Error updating project stage:", err);
+        }
+    };
+
+    const handleProposalStatusChange = async (
+        invoiceId: string,
+        nextStatus: ProposalStatus
+    ) => {
+        if (!user?.uid) return;
+        try {
+            await updateProjectInvoiceStatus(user.uid, project.id, invoiceId, nextStatus);
+        } catch (err) {
+            console.error("Error updating proposal status:", err);
+        }
+    };
+
+    const handleContractMetaChange = async (
+        contractId: string,
+        meta: { contractKind?: ContractKind; status?: ContractStatus }
+    ) => {
+        if (!user?.uid) return;
+        try {
+            await updateUserContractMeta(user.uid, contractId, meta);
+        } catch (err) {
+            console.error("Error updating contract metadata:", err);
+        }
+    };
+
+    const handleLinkExistingContract = async () => {
+        if (!user?.uid || !contractToLinkId || linkingContract) return;
+        setLinkingContract(true);
+        try {
+            await updateUserContractMeta(user.uid, contractToLinkId, {
+                projectId: project.id,
+                projectName: project.name,
+            });
+            setContractToLinkId("");
+        } catch (err) {
+            console.error("Error linking contract to project:", err);
+        } finally {
+            setLinkingContract(false);
+        }
+    };
+
+    const handleUnlinkContract = async (contractId: string) => {
+        if (!user?.uid) return;
+        try {
+            await updateUserContractMeta(user.uid, contractId, {
+                projectId: "",
+            });
+        } catch (err) {
+            console.error("Error unlinking contract:", err);
+        }
+    };
+
     const handleSaveProjectDetails = async (e: React.FormEvent) => {
         e.preventDefault();
         if (!user?.uid || !editName.trim()) return;
@@ -420,24 +513,14 @@ export default function ProjectDetailPage() {
                                 <span>{typeConfig.label}</span>
                             </span>
 
-                            <button
-                                type="button"
-                                className={`${styles.statusToggleBtn} ${
-                                    project.isComplete ? styles.statusCompleted : styles.statusActive
-                                }`}
-                                onClick={handleToggleComplete}
-                                title="Durumu değiştirmek için tıklayın"
-                            >
-                                {project.isComplete ? (
-                                    <>
-                                        <MdCheckCircle /> Tamamlandı
-                                    </>
-                                ) : (
-                                    <>
-                                        <MdRadioButtonUnchecked /> Aktif Proje
-                                    </>
-                                )}
-                            </button>
+                            <StatusDropdown
+                                options={PROJECT_STAGES}
+                                value={project.stage}
+                                onChange={handleStageChange}
+                                variant="pill-md"
+                                prefix="Aşama:"
+                                ariaLabel="Proje aşaması"
+                            />
 
                             <button
                                 type="button"
@@ -751,26 +834,177 @@ export default function ProjectDetailPage() {
                                 </div>
                             ) : (
                                 invoices.map((inv) => (
-                                    <Link
-                                        key={inv.id}
-                                        href={`/proposals?projectId=${project.id}&invoiceId=${inv.id}`}
-                                        className={styles.invoiceItem}
-                                        title={`"${inv.name}" teklifini Teklif Oluşturucu'da aç`}
-                                    >
-                                        <div className={styles.invoiceInfo}>
-                                            <span className={styles.invoiceName}>{inv.name}</span>
-                                            <span className={styles.invoiceSub}>
-                                                #{inv.invoiceNumber} • {inv.itemCount} kalem
-                                            </span>
+                                    <div key={inv.id} className={styles.docRowCard}>
+                                        <Link
+                                            href={`/proposals?projectId=${project.id}&invoiceId=${inv.id}`}
+                                            className={styles.docRowTop}
+                                            title={`"${inv.name}" teklifini Teklif Oluşturucu'da aç`}
+                                        >
+                                            <div className={styles.invoiceInfo}>
+                                                <span className={styles.invoiceName}>{inv.name}</span>
+                                                <span className={styles.invoiceSub}>
+                                                    #{inv.invoiceNumber} • {inv.itemCount} kalem
+                                                </span>
+                                            </div>
+                                            <div className={styles.invoiceItemRight}>
+                                                <span className={styles.invoiceAmount}>₺{inv.totalAmount}</span>
+                                                <MdChevronRight size={18} className={styles.invoiceChevron} />
+                                            </div>
+                                        </Link>
+
+                                        <div className={styles.docRowControls}>
+                                            <div className={styles.docSelectGroup}>
+                                                <StatusDropdown
+                                                    options={PROPOSAL_STATUSES}
+                                                    value={inv.status}
+                                                    onChange={(nextStatus) =>
+                                                        handleProposalStatusChange(inv.id, nextStatus)
+                                                    }
+                                                    variant="pill"
+                                                    ariaLabel="Teklif durumu"
+                                                />
+                                            </div>
                                         </div>
-                                        <div className={styles.invoiceItemRight}>
-                                            <span className={styles.invoiceAmount}>₺{inv.totalAmount}</span>
-                                            <MdChevronRight size={18} className={styles.invoiceChevron} />
-                                        </div>
-                                    </Link>
+                                    </div>
                                 ))
                             )}
                         </div>
+                    </div>
+
+                    {/* LINKED CONTRACTS (MAIN + ADDENDUM) */}
+                    <div className={styles.sectionCard}>
+                        <div className={styles.sectionHeader}>
+                            <div className={styles.sectionTitleGroup}>
+                                <MdDescription className={styles.sectionIcon} />
+                                <h2 className={styles.sectionTitle}>Kayıtlı Sözleşmeler</h2>
+                            </div>
+                            <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+                                <span className={styles.countBadge}>{linkedContracts.length}</span>
+                                <Link
+                                    href={`/contracts?projectId=${project.id}`}
+                                    className={styles.newContractLink}
+                                >
+                                    <MdAdd size={14} /> Yeni Sözleşme
+                                </Link>
+                            </div>
+                        </div>
+
+                        {signedContracts.length > 0 && (
+                            <div className={styles.signedSummaryBar}>
+                                <span>
+                                    {signedContracts.length} imzalı sözleşme toplamı Anlaşılan Tutara
+                                    otomatik yansıtıldı
+                                </span>
+                                <strong>{formatCurrency(signedContractsTotal)}</strong>
+                            </div>
+                        )}
+
+                        <div className={styles.invoiceList}>
+                            {linkedContracts.length === 0 ? (
+                                <div className={styles.emptyState}>
+                                    <MdDescription className={styles.emptyStateIcon} />
+                                    <span className={styles.emptyStateText}>
+                                        Bu projeye bağlı sözleşme henüz yok. Aşağıdan mevcut bir sözleşmeyi
+                                        bağlayabilir veya yeni sözleşme oluşturabilirsiniz.
+                                    </span>
+                                </div>
+                            ) : (
+                                linkedContracts.map((contract) => (
+                                    <div key={contract.id} className={styles.docRowCard}>
+                                        <Link
+                                            href={`/contracts?contractId=${contract.id}`}
+                                            className={styles.docRowTop}
+                                            title={`"${contract.contractName}" sözleşmesini Sözleşme Oluşturucu'da aç`}
+                                        >
+                                            <div className={styles.invoiceInfo}>
+                                                <span className={styles.invoiceName}>
+                                                    {contract.contractName}
+                                                </span>
+                                                <span className={styles.invoiceSub}>
+                                                    {contract.contractCode
+                                                        ? `${contract.contractCode} • `
+                                                        : ""}
+                                                    {contract.contractDate || "Tarih yok"}
+                                                    {contract.clientName
+                                                        ? ` • ${contract.clientName}`
+                                                        : ""}
+                                                </span>
+                                            </div>
+                                            <div className={styles.invoiceItemRight}>
+                                                <span className={styles.invoiceAmount}>
+                                                    {formatCurrency(contract.subtotal)}
+                                                </span>
+                                                <MdChevronRight
+                                                    size={18}
+                                                    className={styles.invoiceChevron}
+                                                />
+                                            </div>
+                                        </Link>
+
+                                        <div className={styles.docRowControls}>
+                                            <div className={styles.docSelectGroup}>
+                                                <StatusDropdown
+                                                    options={CONTRACT_KINDS}
+                                                    value={contract.contractKind}
+                                                    onChange={(nextKind) =>
+                                                        handleContractMetaChange(contract.id, {
+                                                            contractKind: nextKind,
+                                                        })
+                                                    }
+                                                    variant="pill"
+                                                    ariaLabel="Sözleşme türü"
+                                                />
+
+                                                <StatusDropdown
+                                                    options={CONTRACT_STATUSES}
+                                                    value={contract.status}
+                                                    onChange={(nextStatus) =>
+                                                        handleContractMetaChange(contract.id, {
+                                                            status: nextStatus,
+                                                        })
+                                                    }
+                                                    variant="pill"
+                                                    useShortLabel
+                                                    ariaLabel="Sözleşme durumu"
+                                                />
+                                            </div>
+
+                                            <button
+                                                type="button"
+                                                className={styles.unlinkBtn}
+                                                onClick={() => handleUnlinkContract(contract.id)}
+                                                title="Sözleşmeyi silmeden bu projeden ayır"
+                                            >
+                                                Bağlantıyı Kaldır
+                                            </button>
+                                        </div>
+                                    </div>
+                                ))
+                            )}
+                        </div>
+
+                        {linkableContracts.length > 0 && (
+                            <div className={styles.linkContractRow}>
+                                <div style={{ flex: 1, minWidth: "200px" }}>
+                                    <CustomSelect
+                                        options={linkableContractOptions}
+                                        value={contractToLinkId}
+                                        onChange={setContractToLinkId}
+                                        placeholder="Mevcut bir sözleşmeyi bu projeye bağla..."
+                                        ariaLabel="Mevcut sözleşme seç"
+                                        menuMinWidth={260}
+                                    />
+                                </div>
+                                <button
+                                    type="button"
+                                    className={styles.linkContractBtn}
+                                    onClick={handleLinkExistingContract}
+                                    disabled={!contractToLinkId || linkingContract}
+                                >
+                                    {linkingContract ? "Bağlanıyor..." : "Projeye Bağla"}
+                                </button>
+                            </div>
+                        )}
                     </div>
 
                     {/* LINKED FINANCIAL TRANSACTIONS */}

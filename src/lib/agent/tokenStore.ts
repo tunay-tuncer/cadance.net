@@ -278,6 +278,38 @@ export async function updateAgentTokenScopes(params: {
     };
 }
 
+export async function deleteAgentToken(params: {
+    ownerUid: string;
+    tokenId: string;
+}): Promise<boolean> {
+    const db = getAdminDb();
+    const tokenDocRef = db
+        .collection("users")
+        .doc(params.ownerUid)
+        .collection(TOKENS_SUBCOLLECTION)
+        .doc(params.tokenId);
+
+    const tokenSnap = await tokenDocRef.get();
+    if (!tokenSnap.exists) {
+        return false;
+    }
+
+    const tokenData = tokenSnap.data() || {};
+    const tokenHash =
+        typeof tokenData.tokenHash === "string" ? tokenData.tokenHash : null;
+
+    const batch = db.batch();
+    batch.delete(tokenDocRef);
+    batch.delete(db.collection(RATE_LIMIT_COLLECTION).doc(params.tokenId));
+
+    if (tokenHash) {
+        batch.delete(db.collection(TOKEN_INDEX_COLLECTION).doc(tokenHash));
+    }
+
+    await batch.commit();
+    return true;
+}
+
 async function consumeAgentRateLimit(
     tokenId: string,
     kind: "read" | "write"

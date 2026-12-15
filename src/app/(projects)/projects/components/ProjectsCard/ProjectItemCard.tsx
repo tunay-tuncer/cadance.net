@@ -4,22 +4,21 @@ import React, { useState } from "react";
 import { format, parseISO } from "date-fns";
 import { tr } from "date-fns/locale";
 import {
-    MdCheckCircle,
-    MdRadioButtonUnchecked,
     MdDelete,
     MdEdit,
     MdCheck,
     MdClose,
 } from "react-icons/md";
-import { ProjectItem, ProjectType } from "@/lib/fireabase/projectService";
+import { ProjectItem, ProjectStage, ProjectType } from "@/lib/fireabase/projectService";
+import { PROJECT_STAGES } from "@/constants/workflowStatus";
 import ProjectTypeDropdown, { getProjectTypeConfig } from "./ProjectTypeDropdown";
 import CustomDatePicker from "@/components/ui/CustomDatePicker/CustomDatePicker";
+import StatusDropdown from "@/components/ui/StatusDropdown/StatusDropdown";
 import styles from "./ProjectsCard.module.css";
 import Link from "next/link";
 
 interface ProjectItemCardProps {
     project: ProjectItem;
-    onToggleComplete: (id: string, currentStatus: boolean) => void;
     onToggleBilled: (id: string, currentStatus: boolean) => void;
     onUpdate: (id: string, updates: Partial<ProjectItem>) => Promise<void>;
     onDelete: (id: string) => void;
@@ -33,12 +32,12 @@ const formatCurrency = (amount: number): string => {
 
 const ProjectItemCard: React.FC<ProjectItemCardProps> = ({
     project,
-    onToggleComplete,
     onToggleBilled,
     onUpdate,
     onDelete,
 }) => {
     const [isEditing, setIsEditing] = useState(false);
+    const [editName, setEditName] = useState(project.name);
     const [editType, setEditType] = useState<ProjectType>(project.type || "Renovation");
     const [editAgreed, setEditAgreed] = useState(project.agreedPayment.toString());
     const [editStartDate, setEditStartDate] = useState(
@@ -77,6 +76,7 @@ const ProjectItemCard: React.FC<ProjectItemCardProps> = ({
         e.preventDefault();
         e.stopPropagation();
         if (!isEditing) {
+            setEditName(project.name);
             setEditType(project.type || "Renovation");
             setEditAgreed(project.agreedPayment.toString());
             setEditStartDate(project.startDate || format(new Date(), "yyyy-MM-dd"));
@@ -87,7 +87,9 @@ const ProjectItemCard: React.FC<ProjectItemCardProps> = ({
     const handleSaveEdit = async (e: React.MouseEvent) => {
         e.preventDefault();
         e.stopPropagation();
+        const trimmedName = editName.trim();
         await onUpdate(project.id, {
+            ...(trimmedName ? { name: trimmedName } : {}),
             type: editType,
             agreedPayment: Number(editAgreed) || 0,
             startDate: editStartDate,
@@ -98,10 +100,15 @@ const ProjectItemCard: React.FC<ProjectItemCardProps> = ({
     const handleCancelEdit = (e: React.MouseEvent) => {
         e.preventDefault();
         e.stopPropagation();
+        setEditName(project.name);
         setEditType(project.type || "Renovation");
         setEditAgreed(project.agreedPayment.toString());
         setEditStartDate(project.startDate || format(new Date(), "yyyy-MM-dd"));
         setIsEditing(false);
+    };
+
+    const handleQuickStageChange = async (nextStage: ProjectStage) => {
+        await onUpdate(project.id, { stage: nextStage });
     };
 
     return (
@@ -109,53 +116,18 @@ const ProjectItemCard: React.FC<ProjectItemCardProps> = ({
             href={`/projects/${project.id}`}
             className={`${styles.projectCardItem} ${project.isComplete ? styles.projectComplete : ""}`}
         >
-            {/* TOP ROW: isComplete button, Name, Type Badge, Start Date, Percentage, and Actions */}
+            {/* ROW 1: Fixed single-line Project Name + Percentage + Actions */}
             <div className={styles.projectTopRow}>
                 <div className={styles.projectIdentity}>
-                    <button
-                        type="button"
-                        className={styles.completeToggleButton}
-                        onClick={(e) => {
-                            e.preventDefault();
-                            e.stopPropagation();
-                            onToggleComplete(project.id, project.isComplete);
-                        }}
-                        title={project.isComplete ? "Aktif olarak işaretle" : "Tamamlandı olarak işaretle"}
-                        aria-label="Tamamlanma durumunu değiştir"
+                    <h4
+                        className={`${styles.projectName} ${project.isComplete ? styles.strikeName : ""}`}
+                        title={project.name}
                     >
-                        {project.isComplete ? (
-                            <MdCheckCircle className={`${styles.statusIcon} ${styles.statusCompleted}`} />
-                        ) : (
-                            <MdRadioButtonUnchecked className={styles.statusIcon} />
-                        )}
-                    </button>
-
-                    <div className={styles.nameAndDate}>
-                        <div className={styles.nameHeaderRow}>
-                            <h4 className={`${styles.projectName} ${project.isComplete ? styles.strikeName : ""}`}>
-                                {project.name}
-                            </h4>
-                            <span
-                                className={styles.projectTypeBadge}
-                                style={{
-                                    color: typeConfig.color,
-                                    backgroundColor: typeConfig.bg,
-                                    borderColor: typeConfig.border,
-                                }}
-                                title={`Tür: ${typeConfig.label}`}
-                            >
-                                <span className={styles.typeBadgeIcon}>{typeConfig.icon}</span>
-                                <span>{typeConfig.label}</span>
-                            </span>
-                        </div>
-                        <span className={styles.startDateBadge}>
-                            Başlangıç: {formattedStartDate}
-                        </span>
-                    </div>
+                        {project.name}
+                    </h4>
                 </div>
 
                 <div className={styles.topRightArea}>
-                    {/* Percentage completion text based on payment received after invoice cutoff */}
                     <div className={styles.percentageWrapper}>
                         <span className={styles.percentageText}>
                             %{completionPercentage}
@@ -192,6 +164,35 @@ const ProjectItemCard: React.FC<ProjectItemCardProps> = ({
                 </div>
             </div>
 
+            {/* ROW 2: Fixed-position Type Badge + Independent Stage Dropdown + Start Date */}
+            <div className={styles.projectMetaBar}>
+                <div className={styles.projectBadgeGroup}>
+                    <span
+                        className={styles.projectTypeBadge}
+                        style={{
+                            color: typeConfig.color,
+                            backgroundColor: typeConfig.bg,
+                            borderColor: typeConfig.border,
+                        }}
+                        title={`Tür: ${typeConfig.label}`}
+                    >
+                        <span className={styles.typeBadgeIcon}>{typeConfig.icon}</span>
+                        <span>{typeConfig.label}</span>
+                    </span>
+
+                    <StatusDropdown
+                        options={PROJECT_STAGES}
+                        value={project.stage}
+                        onChange={handleQuickStageChange}
+                        variant="pill"
+                        useShortLabel
+                        ariaLabel="Proje aşaması"
+                    />
+                </div>
+
+                <span className={styles.startDateBadge}>{formattedStartDate}</span>
+            </div>
+
             {/* PROGRESS BAR */}
             <div className={styles.progressBarContainer}>
                 <div
@@ -200,7 +201,7 @@ const ProjectItemCard: React.FC<ProjectItemCardProps> = ({
                 />
             </div>
 
-            {/* QUICK EDIT INLINE DRAWER */}
+            {/* QUICK EDIT INLINE DRAWER (Name, Type, Date, Agreed Payment — Stage stays independent above) */}
             {isEditing && (
                 <div
                     className={styles.inlineEditArea}
@@ -210,6 +211,16 @@ const ProjectItemCard: React.FC<ProjectItemCardProps> = ({
                     }}
                 >
                     <div className={styles.editFieldsGrid}>
+                        <div className={`${styles.editField} ${styles.editNameField}`}>
+                            <label className={styles.editLabel}>Proje Adı</label>
+                            <input
+                                type="text"
+                                className={styles.inlineTextInput}
+                                value={editName}
+                                onChange={(e) => setEditName(e.target.value)}
+                                placeholder="Proje adı..."
+                            />
+                        </div>
                         <div className={styles.editField}>
                             <label className={styles.editLabel}>Proje Türü</label>
                             <ProjectTypeDropdown value={editType} onChange={setEditType} />
@@ -250,7 +261,7 @@ const ProjectItemCard: React.FC<ProjectItemCardProps> = ({
                 </div>
             )}
 
-            {/* FINANCIAL STATS GRID: agreed payment, total received, [billed amount if billed], total spent, total profit, isBilled */}
+            {/* FINANCIAL STATS GRID */}
             <div className={styles.financialStatsGrid}>
                 <div className={styles.statBox}>
                     <span className={styles.statLabel}>Anlaşılan</span>
@@ -264,7 +275,6 @@ const ProjectItemCard: React.FC<ProjectItemCardProps> = ({
                     </span>
                 </div>
 
-                {/* Additional space if project is billed: billed amount = received * 0.2 */}
                 {project.isBilled && (
                     <div className={`${styles.statBox} ${styles.billedAmountBox}`}>
                         <span className={styles.statLabel}>Fatura (%20)</span>
@@ -284,10 +294,10 @@ const ProjectItemCard: React.FC<ProjectItemCardProps> = ({
                 <div className={styles.statBox}>
                     <span className={styles.statLabel}>Toplam Kâr</span>
                     <span
-                        className={`${styles.statValue} ${isProfitable ? styles.profitPositive : styles.profitNegative
-                            }`}
+                        className={`${styles.statValue} ${
+                            isProfitable ? styles.profitPositive : styles.profitNegative
+                        }`}
                     >
-                        {isProfitable && profit > 0 ? "+" : ""}
                         {formatCurrency(profit)}
                     </span>
                 </div>
@@ -296,14 +306,19 @@ const ProjectItemCard: React.FC<ProjectItemCardProps> = ({
                     <span className={styles.statLabel}>Fatura</span>
                     <button
                         type="button"
+                        className={`${styles.billedBadge} ${
+                            project.isBilled ? styles.isBilledTrue : styles.isBilledFalse
+                        }`}
                         onClick={(e) => {
                             e.preventDefault();
                             e.stopPropagation();
                             onToggleBilled(project.id, project.isBilled);
                         }}
-                        className={`${styles.billedBadge} ${project.isBilled ? styles.isBilledTrue : styles.isBilledFalse
-                            }`}
-                        title="Fatura durumunu değiştirmek için tıklayın"
+                        title={
+                            project.isBilled
+                                ? "Faturalı (%20 kesinti aktif) — değiştirmek için tıklayın"
+                                : "Faturasız — faturalı olarak işaretlemek için tıklayın"
+                        }
                     >
                         {project.isBilled ? "Faturalı" : "Faturasız"}
                     </button>

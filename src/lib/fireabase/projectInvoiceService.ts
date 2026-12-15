@@ -13,6 +13,9 @@ import {
 } from "firebase/firestore";
 import { db } from "./client";
 import { InvoiceData } from "@/app/(proposals)/proposals/types/invoice";
+import { ProposalStatus, resolveProposalStatus } from "@/constants/workflowStatus";
+
+export type { ProposalStatus };
 
 export interface ProjectInvoiceRecord {
     id: string;
@@ -23,6 +26,7 @@ export interface ProjectInvoiceRecord {
     totalAmount: string; // Formatted total e.g. "60.000,00"
     itemCount: number;
     isBilled: boolean;
+    status: ProposalStatus;
     data: InvoiceData; // Complete form data to populate the invoice builder and PDF
     createdAt?: Timestamp | any;
     updatedAt?: Timestamp | any;
@@ -36,6 +40,7 @@ export type NewProjectInvoiceInput = {
     totalAmount: string;
     itemCount: number;
     isBilled: boolean;
+    status?: ProposalStatus;
     data: InvoiceData;
 };
 
@@ -77,6 +82,7 @@ export const subscribeToProjectInvoices = (
                 totalAmount: data.totalAmount || "0,00",
                 itemCount: typeof data.itemCount === "number" ? data.itemCount : (data.data?.items?.length || 0),
                 isBilled: Boolean(data.isBilled ?? data.data?.isBilled),
+                status: resolveProposalStatus(data.status),
                 data: data.data as InvoiceData,
                 createdAt: data.createdAt,
                 updatedAt: data.updatedAt,
@@ -148,6 +154,7 @@ export const addProjectInvoice = async (
         totalAmount: input.totalAmount || "0,00",
         itemCount: input.itemCount || 0,
         isBilled: Boolean(input.isBilled),
+        status: resolveProposalStatus(input.status),
         data: input.data,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
@@ -189,9 +196,22 @@ export const updateProjectInvoice = async (
     if (updates.totalAmount !== undefined) payload.totalAmount = updates.totalAmount;
     if (updates.itemCount !== undefined) payload.itemCount = updates.itemCount;
     if (updates.isBilled !== undefined) payload.isBilled = updates.isBilled;
+    if (updates.status !== undefined) payload.status = updates.status;
     if (updates.data !== undefined) payload.data = updates.data;
 
     await updateDoc(docRef, payload);
+};
+
+/**
+ * Quick status update for a saved proposal (e.g. from Project Detail page)
+ */
+export const updateProjectInvoiceStatus = async (
+    userId: string,
+    projectId: string,
+    invoiceId: string,
+    status: ProposalStatus
+): Promise<void> => {
+    await updateProjectInvoice(userId, projectId, invoiceId, { status });
 };
 
 /**
@@ -286,6 +306,7 @@ export const moveProjectInvoice = async (
         totalAmount: payloadData.totalAmount || "0,00",
         itemCount: payloadData.itemCount || 0,
         isBilled: Boolean(payloadData.isBilled),
+        status: resolveProposalStatus(payloadData.status),
         data: payloadData.data,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),

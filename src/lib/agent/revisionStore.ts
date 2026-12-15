@@ -1,7 +1,12 @@
 import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import { getAdminDb } from "@/lib/firebase-admin/admin";
 
-export type RevisionEntityType = "contract" | "proposal" | "calculation";
+export type RevisionEntityType =
+    | "contract"
+    | "proposal"
+    | "calculation"
+    | "project"
+    | "finance";
 
 export interface AgentRevisionRecord {
     id: string;
@@ -123,7 +128,13 @@ export async function listAgentRevisions(
 export async function restoreAgentRevision(params: {
     ownerUid: string;
     revisionId: string;
-}): Promise<{ restored: boolean; title?: string; entityType?: RevisionEntityType }> {
+}): Promise<{
+    restored: boolean;
+    title?: string;
+    entityType?: RevisionEntityType;
+    projectId?: string | null;
+    snapshot?: Record<string, unknown>;
+}> {
     const db = getAdminDb();
     const revRef = db
         .collection("users")
@@ -163,5 +174,7 @@ export async function restoreAgentRevision(params: {
         restored: true,
         title: String(revData.title || "Kayıt"),
         entityType: revData.entityType as RevisionEntityType,
+        projectId: revData.projectId ? String(revData.projectId) : null,
+        snapshot,
     };
 }

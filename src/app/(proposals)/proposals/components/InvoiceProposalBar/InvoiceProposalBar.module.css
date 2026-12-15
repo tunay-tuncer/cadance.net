@@ -15,13 +15,13 @@
     gap: 0.75rem;
 }
 
-/* TOP ROW: PROJECT SELECTOR & PROPOSAL SELECTOR & NAME */
+/* ROW 1: PROJECT SELECTOR & PROPOSAL SELECTOR & NAME */
 .topRow {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: 0.75rem 1rem;
+    gap: 0.75rem;
     flex-wrap: wrap;
+    width: 100%;
 }
 
 .leftControls {
@@ -29,8 +29,26 @@
     align-items: center;
     gap: 0.75rem;
     flex-wrap: wrap;
-    flex: 1 1 580px;
+    flex: 1 1 100%;
     min-width: 0;
+}
+
+/* ROW 2: STATUS DROPDOWN + SYNC CHIP (LEFT) & ACTION BUTTONS (RIGHT) */
+.bottomRow {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem 1rem;
+    flex-wrap: wrap;
+    padding-top: 0.7rem;
+    border-top: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.bottomLeftStatus {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    flex-wrap: wrap;
 }
 
 .selectorItem {

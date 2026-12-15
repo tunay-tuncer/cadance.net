@@ -596,17 +596,34 @@
 /* TOP ROW */
 .projectTopRow {
     display: flex;
-    align-items: flex-start;
+    align-items: center;
     justify-content: space-between;
     gap: 0.75rem;
+    min-height: 2rem;
 }
 
 .projectIdentity {
     display: flex;
-    align-items: flex-start;
-    gap: 0.6rem;
+    flex-direction: column;
     min-width: 0;
     flex: 1;
+}
+
+.projectMetaBar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+    min-height: 1.75rem;
+}
+
+.projectBadgeGroup {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    flex-wrap: nowrap;
+    min-width: 0;
 }
 
 .completeToggleButton {
@@ -673,12 +690,14 @@
 }
 
 .projectName {
-    font-size: 0.925rem;
+    font-size: 0.94rem;
     font-weight: 600;
     color: #f4f4f5;
     line-height: 1.3;
     margin: 0;
-    word-break: break-word;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .strikeName {
@@ -1037,4 +1056,105 @@
     .financialStatsGrid {
         gap: 0.6rem;
     }
+}
+
+/* STAGE FILTER BAR & BADGES */
+.stageFilterBar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+    align-items: center;
+}
+
+.stageFilterChip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.32rem 0.7rem;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    background: rgba(255, 255, 255, 0.03);
+    color: #a1a1aa;
+    font-size: 0.74rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+.stageFilterChip:hover {
+    background: rgba(255, 255, 255, 0.07);
+    color: #f4f4f5;
+}
+
+.stageFilterChipActive {
+    background: rgba(41, 114, 245, 0.18);
+    border-color: rgba(41, 114, 245, 0.5);
+    color: #bfdbfe;
+}
+
+.stageFilterCount {
+    font-size: 0.68rem;
+    opacity: 0.8;
+}
+
+.stageSelectBadge {
+    appearance: none;
+    -webkit-appearance: none;
+    padding: 0.22rem 0.55rem;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    font-size: 0.7rem;
+    font-weight: 600;
+    cursor: pointer;
+    outline: none;
+    font-family: inherit;
+    transition: filter 0.15s ease;
+}
+
+.stageSelectBadge:hover {
+    filter: brightness(1.12);
+}
+
+.stageSelectBadge option {
+    background-color: #16161d;
+    color: #f4f4f5;
+}
+
+.inlineTextInput {
+    width: 100%;
+    padding: 0.5rem 0.75rem;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 8px;
+    color: #ffffff;
+    font-size: 0.84rem;
+    outline: none;
+    box-sizing: border-box;
+    font-family: inherit;
+}
+
+.inlineTextInput:focus {
+    border-color: var(--accent, #3b82f6);
+}
+
+.inlineStageSelect {
+    width: 100%;
+    padding: 0.5rem 0.75rem;
+    background: #16161d;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 8px;
+    color: #f4f4f5;
+    font-size: 0.8rem;
+    outline: none;
+    box-sizing: border-box;
+    font-family: inherit;
+    cursor: pointer;
+}
+
+.inlineStageSelect:focus {
+    border-color: var(--accent, #3b82f6);
+}
+
+.editNameField {
+    grid-column: 1 / -1;
 }

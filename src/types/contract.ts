@@ -16,6 +16,8 @@ export interface ContractScopeItem {
 export type ContractClientType = "individual" | "corporate";
 export type ContractVatMode = "excluded" | "included";
 export type ContractStampTaxBearer = "shared" | "client" | "contractor";
+export type ContractKind = "main" | "addendum";
+export type ContractStatus = "draft" | "pending_signature" | "signed" | "superseded";
 
 export interface ContractClientInfo {
   type: ContractClientType;
@@ -67,4 +69,8 @@ export interface RenovationContractData {
   // Google Docs entegrasyon bilgisi
   googleDocId?: string;
   googleDocUrl?: string;
+
+  // Sözleşme türü (Ana / Ek) ve onay durumu
+  contractKind?: ContractKind;
+  status?: ContractStatus;
 }

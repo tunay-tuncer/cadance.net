@@ -442,6 +442,122 @@
 }
 
 /* SCOPE ITEMS */
+.itemsCollapsibleBox {
+    background: rgba(255, 255, 255, 0.025);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 10px;
+    overflow: hidden;
+    transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.itemsCollapsibleBox:hover {
+    border-color: rgba(255, 255, 255, 0.14);
+}
+
+.itemsCollapsibleBoxOpen {
+    border-color: rgba(41, 114, 245, 0.25);
+}
+
+.itemsCollapsibleHeader {
+    width: 100%;
+    padding: 0.7rem 0.9rem;
+    background: transparent;
+    border: none;
+    color: inherit;
+    font-family: inherit;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    cursor: pointer;
+    text-align: left;
+    transition: background 0.15s ease;
+}
+
+.itemsCollapsibleHeader:hover {
+    background: rgba(255, 255, 255, 0.03);
+}
+
+.itemsCollapsibleLeft {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
+}
+
+.itemsCollapsibleTitle {
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: #f4f4f5;
+    white-space: nowrap;
+}
+
+.itemsCountPill {
+    font-size: 0.68rem;
+    font-weight: 600;
+    color: #93c5fd;
+    padding: 0.14rem 0.5rem;
+    border-radius: 999px;
+    background: rgba(41, 114, 245, 0.12);
+    border: 1px solid rgba(41, 114, 245, 0.26);
+    white-space: nowrap;
+}
+
+.itemsCollapsibleRight {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    flex-shrink: 0;
+}
+
+.itemsCollapsibleAction {
+    font-size: 0.7rem;
+    font-weight: 600;
+    color: #a1a1aa;
+    padding: 0.16rem 0.48rem;
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.itemsCollapsibleBody {
+    padding: 0.75rem;
+    border-top: 1px solid rgba(255, 255, 255, 0.06);
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    background: rgba(0, 0, 0, 0.14);
+}
+
+.itemChevron {
+    flex-shrink: 0;
+    color: #71717a;
+    transform: rotate(-90deg);
+    transition: transform 0.18s ease, color 0.15s ease;
+}
+
+.itemsCollapsibleHeader:hover .itemChevron {
+    color: #d4d4d8;
+}
+
+.itemChevronOpen {
+    transform: rotate(0deg);
+    color: #60a5fa;
+}
+
+.itemHeaderAmount {
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: #e4e4e7;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.itemHeaderAmountMuted {
+    color: #71717a;
+    font-weight: 500;
+}
+
 .itemsList {
     display: flex;
     flex-direction: column;
@@ -493,6 +609,48 @@
 
 .deleteItemBtn:hover {
     background: rgba(239, 68, 68, 0.12);
+}
+
+.autoCalcBadge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    font-size: 0.65rem;
+    font-weight: 600;
+    padding: 0.12rem 0.45rem;
+    border-radius: 999px;
+    background: rgba(41, 114, 245, 0.14);
+    border: 1px solid rgba(41, 114, 245, 0.3);
+    color: #60a5fa;
+    white-space: nowrap;
+}
+
+.readonlyAmountBox {
+    width: 100%;
+    padding: 0.55rem 0.75rem;
+    background: rgba(255, 255, 255, 0.025);
+    border: 1px dashed rgba(255, 255, 255, 0.14);
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    box-sizing: border-box;
+    cursor: not-allowed;
+    user-select: none;
+}
+
+.readonlyAmountValue {
+    font-size: 0.85rem;
+    font-weight: 700;
+    color: #e4e4e7;
+    font-variant-numeric: tabular-nums;
+}
+
+.readonlyAmountHint {
+    font-size: 0.68rem;
+    font-weight: 500;
+    color: #71717a;
 }
 
 .itemTopGrid {

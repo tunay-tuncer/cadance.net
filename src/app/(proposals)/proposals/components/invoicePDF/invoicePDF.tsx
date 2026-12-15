@@ -1,6 +1,12 @@
 import "@/lib/pdf/patchReactPdfFont";
 import { Page, Image, Text, View, Font, Document, StyleSheet } from "@react-pdf/renderer";
-import { InvoiceData, calculateTotal, formatDisplayDate } from "../../types/invoice";
+import {
+    InvoiceData,
+    calculateTotal,
+    formatDisplayDate,
+    parseTurkishNumber,
+} from "../../types/invoice";
+import { amountToTurkishWords } from "@/lib/format/turkishCurrencyWords";
 
 // Register Noto Sans font for full Unicode & Turkish Lira (₺, U+20BA) character support
 Font.register({
@@ -233,6 +239,17 @@ const styles = StyleSheet.create({
         borderTopWidth: 1,
         borderTopColor: "#f4f4f5",
     },
+    writtenAmountWrapper: {
+        marginTop: 6,
+        alignItems: "flex-end",
+    },
+    writtenAmountText: {
+        fontSize: 7.5,
+        fontWeight: "bold",
+        color: "#52525b",
+        letterSpacing: 0.25,
+        textAlign: "right",
+    },
     notesLabel: {
         fontSize: 7.5,
         fontWeight: "bold",
@@ -267,6 +284,13 @@ export const MyDocument = ({ data }: DocumentProps) => {
     const logoUrl =
         "https://res.cloudinary.com/dabmjz0xr/image/upload/v1774878670/LogoBluePNG_ul26pj.png";
     const totalAmount = calculateTotal(data.items);
+    const numericTotal = parseTurkishNumber(totalAmount);
+    const writtenTotal =
+        Number.isFinite(numericTotal) && numericTotal > 0
+            ? amountToTurkishWords(numericTotal, {
+                  suffix: data.isBilled ? "(+ KDV)" : undefined,
+              })
+            : "";
     const showOnlyTotal = Boolean(data.showOnlyTotal);
 
     return (
@@ -405,6 +429,14 @@ export const MyDocument = ({ data }: DocumentProps) => {
                         </Text>
                     </View>
                 </View>
+
+                {writtenTotal ? (
+                    <View style={styles.writtenAmountWrapper}>
+                        <Text style={styles.writtenAmountText}>
+                            YAZIYLA: {writtenTotal}
+                        </Text>
+                    </View>
+                ) : null}
 
                 {/* 6. Notlar & Şartlar */}
                 {data.notes ? (

@@ -1000,3 +1000,175 @@
         transform: rotate(360deg);
     }
 }
+
+/* STAGE & STATUS SELECTORS */
+.stageSelectPill {
+    appearance: none;
+    -webkit-appearance: none;
+    padding: 0.34rem 0.78rem;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    font-size: 0.78rem;
+    font-weight: 600;
+    cursor: pointer;
+    outline: none;
+    font-family: inherit;
+    transition: filter 0.15s ease;
+}
+
+.stageSelectPill:hover {
+    filter: brightness(1.12);
+}
+
+.stageSelectPill option {
+    background-color: #16161d;
+    color: #f4f4f5;
+}
+
+.docRowCard {
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+    padding: 0.75rem 0.9rem;
+    background: rgba(255, 255, 255, 0.02);
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    border-radius: 10px;
+    transition: background 0.18s ease, border-color 0.18s ease;
+}
+
+.docRowCard:hover {
+    background: rgba(255, 255, 255, 0.04);
+    border-color: rgba(255, 255, 255, 0.12);
+}
+
+.docRowTop {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    text-decoration: none;
+    color: inherit;
+}
+
+.docRowControls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.45rem;
+    padding-top: 0.45rem;
+    border-top: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.docSelectGroup {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+}
+
+.miniStatusSelect {
+    appearance: none;
+    -webkit-appearance: none;
+    padding: 0.22rem 0.55rem;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    font-size: 0.7rem;
+    font-weight: 600;
+    cursor: pointer;
+    outline: none;
+    font-family: inherit;
+}
+
+.miniStatusSelect option {
+    background-color: #16161d;
+    color: #f4f4f5;
+}
+
+.unlinkBtn {
+    background: transparent;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    color: #9ca3af;
+    border-radius: 6px;
+    padding: 0.2rem 0.5rem;
+    font-size: 0.68rem;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+.unlinkBtn:hover {
+    color: #fca5a5;
+    border-color: rgba(239, 68, 68, 0.4);
+    background: rgba(239, 68, 68, 0.1);
+}
+
+.signedSummaryBar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    padding: 0.55rem 0.8rem;
+    border-radius: 8px;
+    background: rgba(52, 211, 153, 0.09);
+    border: 1px solid rgba(52, 211, 153, 0.28);
+    color: #a7f3d0;
+    font-size: 0.76rem;
+    margin-bottom: 0.65rem;
+}
+
+.linkContractRow {
+    display: flex;
+    gap: 0.5rem;
+    margin-top: 0.75rem;
+    padding-top: 0.75rem;
+    border-top: 1px solid rgba(255, 255, 255, 0.06);
+    flex-wrap: wrap;
+}
+
+.linkContractSelect {
+    flex: 1;
+    min-width: 180px;
+    padding: 0.48rem 0.7rem;
+    border-radius: 8px;
+    background: #16161d;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    color: #e4e4e7;
+    font-size: 0.78rem;
+    outline: none;
+    font-family: inherit;
+}
+
+.linkContractBtn {
+    padding: 0.48rem 0.85rem;
+    border-radius: 8px;
+    border: 1px solid rgba(41, 114, 245, 0.45);
+    background: rgba(41, 114, 245, 0.16);
+    color: #93c5fd;
+    font-size: 0.78rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.linkContractBtn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+.newContractLink {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.45rem 0.75rem;
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    color: #e4e4e7;
+    font-size: 0.75rem;
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.newContractLink:hover {
+    background: rgba(255, 255, 255, 0.1);
+}
