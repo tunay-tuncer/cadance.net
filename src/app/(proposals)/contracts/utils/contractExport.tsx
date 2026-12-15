@@ -1,4 +1,5 @@
 import { pdf } from "@react-pdf/renderer";
+import { auth } from "@/lib/fireabase/client";
 import {
   clearCachedDriveAccessToken,
   getGoogleDriveAccessToken,
@@ -54,14 +55,21 @@ export async function exportContractToGoogleDocs(
 ): Promise<GoogleDocExportResult> {
   const { existingFileId, forceCreateNew = false, contractId } = options;
 
+  const currentUser = auth.currentUser;
+  if (!currentUser) {
+    throw new Error("Google Docs oluşturmak için oturum açmanız gerekiyor.");
+  }
+
+  let firebaseIdToken = await currentUser.getIdToken();
   let accessToken = await getGoogleDriveAccessToken(false);
 
-  const callEndpoint = (token: string) =>
+  const callEndpoint = (driveToken: string, idToken: string) =>
     fetch("/api/contracts/export-google-doc", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
+        Authorization: `Bearer ${driveToken}`,
+        "X-Firebase-Id-Token": idToken,
       },
       body: JSON.stringify({
         contractData,
@@ -71,13 +79,20 @@ export async function exportContractToGoogleDocs(
       }),
     });
 
-  let response = await callEndpoint(accessToken);
+  let response = await callEndpoint(accessToken, firebaseIdToken);
 
-  // Retry once with a fresh Google OAuth access token if cached token expired
+  // Retry once with refreshed token if expired
   if (response.status === 401) {
-    clearCachedDriveAccessToken();
-    accessToken = await getGoogleDriveAccessToken(true);
-    response = await callEndpoint(accessToken);
+    const errPreview = (await response.clone().json().catch(() => ({}))) as {
+      code?: string;
+    };
+    if (errPreview.code === "INVALID_TOKEN" || errPreview.code === "MISSING_TOKEN") {
+      firebaseIdToken = await currentUser.getIdToken(true);
+    } else {
+      clearCachedDriveAccessToken();
+      accessToken = await getGoogleDriveAccessToken(true);
+    }
+    response = await callEndpoint(accessToken, firebaseIdToken);
   }
 
   const json = (await response.json().catch(() => ({}))) as {

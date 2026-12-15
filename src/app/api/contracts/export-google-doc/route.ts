@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { verifyAuthorizedUserFromRequest } from "@/lib/auth/serverAuth";
 import { CADANCE_COMPANY_INFO } from "@/constants/companyInfo";
 import { buildContractHtml } from "@/lib/contracts/buildContractHtml";
 import { sanitizeContractFileName } from "@/lib/contracts/contractUtils";
@@ -69,6 +70,17 @@ const uploadHtmlAsGoogleDoc = async (
 
 export async function POST(request: Request) {
   try {
+    const authResult = await verifyAuthorizedUserFromRequest(request, {
+      headerName: "x-firebase-id-token",
+    });
+
+    if (!authResult.ok) {
+      return NextResponse.json(
+        { error: authResult.error, code: authResult.code },
+        { status: authResult.status }
+      );
+    }
+
     const authHeader = request.headers.get("authorization") || "";
     const accessToken = authHeader.replace(/^Bearer\s+/i, "").trim();
 

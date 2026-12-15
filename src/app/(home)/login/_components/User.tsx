@@ -53,6 +53,19 @@ const User = () => {
                             <p style={{ fontSize: '0.75rem', marginBottom: '0.5rem', color: '#6b7280' }}>
                                 {user.email}
                             </p>
+                            <Link
+                                href="/agent"
+                                onClick={() => setUserExpanded(false)}
+                                style={{
+                                    display: 'block',
+                                    color: '#93c5fd',
+                                    fontSize: '0.78rem',
+                                    fontWeight: 600,
+                                    marginBottom: '0.55rem',
+                                }}
+                            >
+                                Hermes Asistanı
+                            </Link>
                             <button
                                 type="button"
                                 onClick={handleLogout}

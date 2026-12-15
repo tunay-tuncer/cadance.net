@@ -9,12 +9,10 @@ export function ProtectedRoute({ children }) {
     const router = useRouter();
 
     useEffect(() => {
-
         if (!loading && !user) {
-            router.push("/login");
+            router.replace("/login");
         }
     }, [user, loading, router]);
-
 
     if (loading) {
         return (

@@ -145,6 +145,24 @@
     border-color: rgba(255, 255, 255, 0.2);
 }
 
+.googleBtn:disabled {
+    opacity: 0.65;
+    cursor: not-allowed;
+}
+
+.errorBanner {
+    width: 100%;
+    padding: 0.75rem 0.9rem;
+    margin-bottom: 0.9rem;
+    border-radius: 8px;
+    background-color: rgba(239, 68, 68, 0.12);
+    border: 1px solid rgba(239, 68, 68, 0.35);
+    color: #fecaca;
+    font-size: 0.84rem;
+    line-height: 1.45;
+    text-align: left;
+}
+
 .backButton {
     position: absolute;
     left: -3rem;

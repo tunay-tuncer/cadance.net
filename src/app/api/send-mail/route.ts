@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import nodemailer, { SendMailOptions } from "nodemailer";
+import { verifyAuthorizedUserFromRequest } from "@/lib/auth/serverAuth";
 
 const EMAIL_REGEX = /^[^\s@<>",;]+@[^\s@<>",;]+\.[^\s@<>",;]+$/;
 const RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000; // 10 dakika
@@ -38,39 +39,6 @@ function isRateLimited(uid: string): boolean {
     return false;
 }
 
-async function verifyFirebaseIdToken(idToken: string): Promise<{ uid: string; email?: string } | null> {
-    const apiKey = process.env.NEXT_PUBLIC_FIREBASE_API_KEY;
-    if (!apiKey) {
-        console.error("Missing NEXT_PUBLIC_FIREBASE_API_KEY for token verification.");
-        return null;
-    }
-
-    try {
-        const res = await fetch(
-            `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(apiKey)}`,
-            {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ idToken }),
-                cache: "no-store",
-            }
-        );
-
-        if (!res.ok) return null;
-
-        const data = await res.json();
-        const account = data?.users?.[0];
-        if (!account?.localId || account.disabled) {
-            return null;
-        }
-
-        return { uid: account.localId, email: account.email };
-    } catch (error) {
-        console.error("Firebase ID token verification failed:", error);
-        return null;
-    }
-}
-
 function parseAndValidateEmails(raw: unknown): string[] | null {
     if (raw === undefined || raw === null || raw === "") return [];
     if (typeof raw !== "string") return null;
@@ -107,25 +75,16 @@ function sanitizeDisplayName(value: unknown): string {
 
 export async function POST(req: NextRequest) {
     try {
-        // 1. Authenticate caller via Firebase ID token
-        const authHeader = req.headers.get("authorization") || "";
-        const bearerMatch = authHeader.match(/^Bearer\s+(.+)$/i);
-        const idToken = bearerMatch?.[1]?.trim();
-
-        if (!idToken) {
+        // 1. Authenticate caller via Firebase ID token and verify email allowlist
+        const authResult = await verifyAuthorizedUserFromRequest(req);
+        if (!authResult.ok) {
             return NextResponse.json(
-                { error: "E-posta göndermek için oturum açmanız gerekiyor." },
-                { status: 401 }
+                { error: authResult.error, code: authResult.code },
+                { status: authResult.status }
             );
         }
 
-        const verifiedUser = await verifyFirebaseIdToken(idToken);
-        if (!verifiedUser) {
-            return NextResponse.json(
-                { error: "Oturumunuz doğrulanamadı veya süresi doldu. Lütfen tekrar giriş yapın." },
-                { status: 401 }
-            );
-        }
+        const verifiedUser = authResult.user;
 
         // 2. Per-user rate limit
         if (isRateLimited(verifiedUser.uid)) {
