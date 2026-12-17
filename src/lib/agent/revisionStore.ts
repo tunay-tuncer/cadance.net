@@ -6,7 +6,8 @@ export type RevisionEntityType =
     | "proposal"
     | "calculation"
     | "project"
-    | "finance";
+    | "finance"
+    | "contact";
 
 export interface AgentRevisionRecord {
     id: string;

@@ -14,6 +14,8 @@ export const DASHBOARD_SCOPES = [
 export const WORKSPACE_SCOPES = [
     "projects:read",
     "projects:write",
+    "contacts:read",
+    "contacts:write",
     "proposals:read",
     "proposals:write",
     "contracts:read",
@@ -101,6 +103,16 @@ export const WORKSPACE_SCOPE_GROUPS: ScopeGroupMeta[] = [
         hasAutoBackup: true,
     },
     {
+        resource: "contacts",
+        section: "workspace",
+        label: "Kişiler & Kurumlar",
+        description:
+            "Müşteri, kurum ve iş ortağı rehberi; telefon, çoklu e-posta ve sözleşme bilgileri (otomatik yedekli)",
+        readScope: "contacts:read",
+        writeScope: "contacts:write",
+        hasAutoBackup: true,
+    },
+    {
         resource: "proposals",
         section: "workspace",
         label: "Fiyat Teklifleri & Hesaplayıcı",
@@ -150,6 +162,8 @@ export const SCOPE_DISPLAY_LABELS: Record<AgentScope, string> = {
     "dashboard.purchase:write": "Alışveriş · Yaz",
     "projects:read": "Projeler · Oku",
     "projects:write": "Projeler · Yaz",
+    "contacts:read": "Kişiler · Oku",
+    "contacts:write": "Kişiler · Yaz",
     "proposals:read": "Teklifler · Oku",
     "proposals:write": "Teklifler · Yaz",
     "contracts:read": "Sözleşmeler · Oku",

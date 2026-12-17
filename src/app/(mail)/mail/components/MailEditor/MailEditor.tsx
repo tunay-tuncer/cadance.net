@@ -17,6 +17,12 @@ import {
     MdOutlineSecurity,
 } from 'react-icons/md';
 import { MailContentData, MailDesignConfig, EmailThemeMode, ButtonStyleMode } from '@/types/mail';
+import {
+    ContactItem,
+    CONTACT_TYPE_LABELS,
+    getPrimaryEmail,
+} from '@/types/contact';
+import CustomSelect, { SelectOption } from '@/components/ui/CustomSelect/CustomSelect';
 import { PRESET_HERO_IMAGES } from '../../templates/templateData';
 import {
     CustomToggleSwitch,
@@ -30,6 +36,9 @@ type EditorTab = 'content' | 'design' | 'send';
 
 interface MailEditorProps {
     content: MailContentData;
+    contacts?: ContactItem[];
+    projectLinkedContacts?: ContactItem[];
+    onApplyContact?: (contact: ContactItem) => void;
     onChangeContent: (updates: Partial<MailContentData>) => void;
     design: MailDesignConfig;
     onChangeDesign: (updates: Partial<MailDesignConfig>) => void;
@@ -46,6 +55,9 @@ interface MailEditorProps {
 
 export default function MailEditor({
     content,
+    contacts = [],
+    projectLinkedContacts = [],
+    onApplyContact,
     onChangeContent,
     design,
     onChangeDesign,
@@ -60,6 +72,52 @@ export default function MailEditor({
     downloadSuccess,
 }: MailEditorProps) {
     const [activeTab, setActiveTab] = useState<EditorTab>('content');
+    const [selectedContactId, setSelectedContactId] = useState<string>('');
+    const [showCcField, setShowCcField] = useState<boolean>(Boolean(content.ccEmail));
+
+    const contactOptions: SelectOption[] = [
+        { value: '', label: 'Kayıtlı kişiden alıcı seç...' },
+        ...contacts.map((c) => {
+            const primaryEmail = getPrimaryEmail(c);
+            const extraCount = Math.max(0, (c.emails?.length || 0) - 1);
+            return {
+                value: c.id,
+                label: c.name,
+                subtext: primaryEmail
+                    ? `${primaryEmail}${extraCount > 0 ? ` (+${extraCount})` : ''}`
+                    : `${CONTACT_TYPE_LABELS[c.type]} • E-posta yok`,
+            };
+        }),
+    ];
+
+    const activeContactForEmails =
+        contacts.find((c) => c.id === selectedContactId) ||
+        projectLinkedContacts[0] ||
+        null;
+
+    const handlePickContact = (contactId: string) => {
+        setSelectedContactId(contactId);
+        const found = contacts.find((c) => c.id === contactId);
+        if (found && onApplyContact) {
+            onApplyContact(found);
+            if ((found.emails?.length || 0) > 1) {
+                setShowCcField(true);
+            }
+        }
+    };
+
+    const handleToggleCcEmail = (emailAddress: string) => {
+        const current = (content.ccEmail || '')
+            .split(',')
+            .map((e) => e.trim())
+            .filter(Boolean);
+        const exists = current.includes(emailAddress);
+        const next = exists
+            ? current.filter((e) => e !== emailAddress)
+            : [...current, emailAddress];
+        handleContentField('ccEmail', next.join(', '));
+        setShowCcField(true);
+    };
 
     const handleContentField = (field: keyof MailContentData, value: any) => {
         onChangeContent({ [field]: value });
@@ -121,23 +179,88 @@ export default function MailEditor({
                             <div className={styles.sectionTitle}>
                                 <div className={styles.sectionHeaderLeft}>
                                     <MdEmail size={15} color={design.accentColor} />
-                                    <span>Alıcı & Başlık Bilgileri</span>
+                                    <span>Alıcı &amp; Başlık Bilgileri</span>
                                 </div>
+                                <button
+                                    type="button"
+                                    onClick={() => setShowCcField((prev) => !prev)}
+                                    className={styles.ccToggleBtn}
+                                >
+                                    {showCcField || content.ccEmail ? 'CC Gizle' : '+ CC Ekle'}
+                                </button>
                             </div>
+
+                            {contacts.length > 0 && onApplyContact && (
+                                <div className={styles.contactPickerBlock}>
+                                    <CustomSelect
+                                        options={contactOptions}
+                                        value={selectedContactId}
+                                        onChange={handlePickContact}
+                                        placeholder="Kayıtlı kişiden alıcı seç..."
+                                        ariaLabel="Kayıtlı kişiden e-posta alıcısı seç"
+                                    />
+                                    {projectLinkedContacts.length > 0 && (
+                                        <div className={styles.contactChipsRow}>
+                                            {projectLinkedContacts.map((pc) => (
+                                                <button
+                                                    key={pc.id}
+                                                    type="button"
+                                                    onClick={() => handlePickContact(pc.id)}
+                                                    className={`${styles.contactQuickChip} ${
+                                                        selectedContactId === pc.id
+                                                            ? styles.contactQuickChipActive
+                                                            : ''
+                                                    }`}
+                                                    title={`Alıcı olarak seç: ${pc.name}`}
+                                                >
+                                                    <MdPersonOutline size={13} />
+                                                    <span>{pc.name}</span>
+                                                </button>
+                                            ))}
+                                        </div>
+                                    )}
+                                </div>
+                            )}
 
                             <div className={styles.formGrid2}>
                                 <div className={styles.fieldGroup}>
-                                    <label className={styles.fieldLabel}>Alıcı E-Postası</label>
+                                    <label className={styles.fieldLabel}>Alıcı E-Postası (To)</label>
                                     <div className={styles.fieldInputWrapper}>
                                         <MdEmail className={styles.inputIcon} />
                                         <input
-                                            type="email"
+                                            type="text"
                                             value={content.clientEmail}
                                             onChange={(e) => handleContentField('clientEmail', e.target.value)}
                                             placeholder="musteri@ornek.com"
                                             className={styles.fieldInput}
                                         />
                                     </div>
+                                    {activeContactForEmails && activeContactForEmails.emails.length > 1 && (
+                                        <div className={styles.contactChipsRow}>
+                                            {activeContactForEmails.emails.map((em) => {
+                                                const isTo = content.clientEmail
+                                                    .split(',')
+                                                    .map((s) => s.trim())
+                                                    .includes(em.address);
+                                                return (
+                                                    <button
+                                                        key={em.id}
+                                                        type="button"
+                                                        onClick={() =>
+                                                            handleContentField('clientEmail', em.address)
+                                                        }
+                                                        className={`${styles.emailChip} ${
+                                                            isTo ? styles.emailChipActive : ''
+                                                        }`}
+                                                        title="Birincil alıcı (To) yap"
+                                                    >
+                                                        {em.label ? `${em.label}: ` : ''}
+                                                        {em.address}
+                                                    </button>
+                                                );
+                                            })}
+                                        </div>
+                                    )}
                                 </div>
 
                                 <div className={styles.fieldGroup}>
@@ -154,6 +277,49 @@ export default function MailEditor({
                                     </div>
                                 </div>
                             </div>
+
+                            {(showCcField || Boolean(content.ccEmail)) && (
+                                <div className={styles.fieldGroup}>
+                                    <label className={styles.fieldLabel}>
+                                        CC / Bilgi (Virgülle birden fazla e-posta yazabilirsiniz)
+                                    </label>
+                                    <div className={styles.fieldInputWrapper}>
+                                        <MdEmail className={styles.inputIcon} />
+                                        <input
+                                            type="text"
+                                            value={content.ccEmail || ''}
+                                            onChange={(e) => handleContentField('ccEmail', e.target.value)}
+                                            placeholder="muhasebe@firma.com, yetkili@firma.com"
+                                            className={styles.fieldInput}
+                                        />
+                                    </div>
+                                    {activeContactForEmails && activeContactForEmails.emails.length > 1 && (
+                                        <div className={styles.contactChipsRow}>
+                                            {activeContactForEmails.emails.map((em) => {
+                                                const inCc = (content.ccEmail || '')
+                                                    .split(',')
+                                                    .map((s) => s.trim())
+                                                    .includes(em.address);
+                                                return (
+                                                    <button
+                                                        key={`cc_${em.id}`}
+                                                        type="button"
+                                                        onClick={() => handleToggleCcEmail(em.address)}
+                                                        className={`${styles.emailChip} ${
+                                                            inCc ? styles.emailChipActive : ''
+                                                        }`}
+                                                        title={inCc ? 'CC listesinden çıkar' : 'CC listesine ekle'}
+                                                    >
+                                                        {inCc ? '✓ ' : '+ '}
+                                                        {em.label ? `${em.label}: ` : ''}
+                                                        {em.address}
+                                                    </button>
+                                                );
+                                            })}
+                                        </div>
+                                    )}
+                                </div>
+                            )}
 
                             <div className={styles.fieldGroup}>
                                 <label className={styles.fieldLabel}>E-Posta Konusu</label>

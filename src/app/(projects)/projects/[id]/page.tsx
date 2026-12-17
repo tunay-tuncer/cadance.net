@@ -26,11 +26,28 @@ import {
     HiOutlineCheck,
     HiOutlineXMark,
 } from "react-icons/hi2";
+import {
+    TbUser,
+    TbBuilding,
+    TbPhone,
+    TbMail,
+    TbExternalLink,
+    TbX,
+} from "react-icons/tb";
+import {
+    ContactItem,
+    CONTACT_TYPE_LABELS,
+    getPrimaryEmail,
+    getPrimaryPhone,
+} from "@/types/contact";
+import { subscribeToUserContacts } from "@/lib/fireabase/contactService";
+import ContactMultiSelect from "@/components/ui/ContactMultiSelect/ContactMultiSelect";
 import { useAuth } from "@/context/AuthContext";
 import {
     ProjectItem,
     ProjectStage,
     ProjectType,
+    resolveProjectContactIds,
     subscribeToUserProject,
     toggleUserProjectBilled,
     updateUserProject,
@@ -115,6 +132,7 @@ export default function ProjectDetailPage() {
     const [contractToLinkId, setContractToLinkId] = useState<string>("");
     const [linkingContract, setLinkingContract] = useState<boolean>(false);
     const [finances, setFinances] = useState<FinanceItem[]>([]);
+    const [contacts, setContacts] = useState<ContactItem[]>([]);
 
     // Edit Project Modal
     const [isEditModalOpen, setIsEditModalOpen] = useState<boolean>(false);
@@ -122,6 +140,7 @@ export default function ProjectDetailPage() {
     const [editType, setEditType] = useState<ProjectType>("Renovation");
     const [editAgreed, setEditAgreed] = useState<string>("");
     const [editStartDate, setEditStartDate] = useState<string>("");
+    const [editContactIds, setEditContactIds] = useState<string[]>([]);
     const [savingProjectEdit, setSavingProjectEdit] = useState<boolean>(false);
 
     // Delete Modal
@@ -142,6 +161,7 @@ export default function ProjectDetailPage() {
                 setEditType(fetched.type || "Renovation");
                 setEditAgreed(fetched.agreedPayment.toString());
                 setEditStartDate(fetched.startDate || format(new Date(), "yyyy-MM-dd"));
+                setEditContactIds(resolveProjectContactIds(fetched));
             }
             setLoadingProject(false);
         });
@@ -166,6 +186,10 @@ export default function ProjectDetailPage() {
             setAllContracts(fetchedContracts);
         });
 
+        const unsubContacts = subscribeToUserContacts(user.uid, (fetchedContacts) => {
+            setContacts(fetchedContacts);
+        });
+
         return () => {
             unsubProject();
             unsubNotes();
@@ -173,6 +197,7 @@ export default function ProjectDetailPage() {
             unsubInvoices();
             unsubFinances();
             unsubContracts();
+            unsubContacts();
         };
     }, [user?.uid, projectId]);
 
@@ -198,6 +223,45 @@ export default function ProjectDetailPage() {
     }
 
     const typeConfig = getProjectTypeConfig(project.type);
+    const projectContactIds = resolveProjectContactIds(project);
+    const linkedContacts = projectContactIds
+        .map((id) => contacts.find((c) => c.id === id))
+        .filter((c): c is ContactItem => Boolean(c));
+
+    const availableContactOptions: SelectOption[] = contacts
+        .filter((c) => !projectContactIds.includes(c.id))
+        .map((c) => {
+            const phone = getPrimaryPhone(c);
+            return {
+                value: c.id,
+                label: c.name,
+                subtext: `${CONTACT_TYPE_LABELS[c.type]}${phone ? ` • ${phone}` : ""}`,
+            };
+        });
+
+    const handleQuickAddContact = async (contactId: string) => {
+        if (!user?.uid || !contactId || projectContactIds.includes(contactId)) return;
+        const nextIds = [...projectContactIds, contactId];
+        const nextNames = nextIds
+            .map((id) => contacts.find((c) => c.id === id)?.name || "")
+            .filter(Boolean);
+        await updateUserProject(user.uid, project.id, {
+            contactIds: nextIds,
+            contactNames: nextNames,
+        });
+    };
+
+    const handleQuickRemoveContact = async (contactId: string) => {
+        if (!user?.uid) return;
+        const nextIds = projectContactIds.filter((id) => id !== contactId);
+        const nextNames = nextIds
+            .map((id) => contacts.find((c) => c.id === id)?.name || "")
+            .filter(Boolean);
+        await updateUserProject(user.uid, project.id, {
+            contactIds: nextIds,
+            contactNames: nextNames,
+        });
+    };
 
     const linkedContracts = allContracts.filter((c) => c.projectId === project.id);
     const linkableContracts = allContracts.filter((c) => c.projectId !== project.id);
@@ -432,11 +496,16 @@ export default function ProjectDetailPage() {
         if (!user?.uid || !editName.trim()) return;
         setSavingProjectEdit(true);
         try {
+            const matchedContacts = editContactIds
+                .map((id) => contacts.find((c) => c.id === id))
+                .filter((c): c is ContactItem => Boolean(c));
             await updateUserProject(user.uid, project.id, {
                 name: editName.trim(),
                 type: editType,
                 agreedPayment: Number(editAgreed) || 0,
                 startDate: editStartDate,
+                contactIds: matchedContacts.map((c) => c.id),
+                contactNames: matchedContacts.map((c) => c.name),
             });
             setIsEditModalOpen(false);
         } catch (err) {
@@ -537,6 +606,115 @@ export default function ProjectDetailPage() {
                                 Başlangıç: {formattedStartDate}
                             </span>
                         </div>
+                    </div>
+                </div>
+
+                {/* LINKED CONTACTS BAR (Multi-contact support) */}
+                <div className={styles.contactStrip}>
+                    <div className={styles.contactStripList}>
+                        {linkedContacts.length === 0 ? (
+                            <div className={styles.contactStripLeft}>
+                                <div className={styles.contactStripIcon}>
+                                    <TbUser size={16} />
+                                </div>
+                                <div className={styles.contactStripInfo}>
+                                    <span className={styles.contactStripEmpty}>
+                                        Bu projeye henüz kişi / kurum bağlanmamış
+                                    </span>
+                                    <span className={styles.contactStripSub}>
+                                        Birden fazla kişi bağlayabilirsiniz; teklif ve sözleşmelere tek tıkla aktarılır
+                                    </span>
+                                </div>
+                            </div>
+                        ) : (
+                            linkedContacts.map((lc) => {
+                                const pPhone = getPrimaryPhone(lc);
+                                const pEmail = getPrimaryEmail(lc);
+                                return (
+                                    <div key={lc.id} className={styles.contactItemPill}>
+                                        <div className={styles.contactStripIcon}>
+                                            {lc.type === "corporate" ? (
+                                                <TbBuilding size={15} />
+                                            ) : (
+                                                <TbUser size={15} />
+                                            )}
+                                        </div>
+                                        <div className={styles.contactStripInfo}>
+                                            <div className={styles.contactStripNameRow}>
+                                                <span className={styles.contactStripName}>
+                                                    {lc.name}
+                                                </span>
+                                                <span className={styles.contactStripType}>
+                                                    {CONTACT_TYPE_LABELS[lc.type]}
+                                                </span>
+                                            </div>
+                                            {(pPhone || pEmail) && (
+                                                <div className={styles.contactStripMeta}>
+                                                    {pPhone && (
+                                                        <span className={styles.contactStripMetaItem}>
+                                                            <TbPhone size={12} />
+                                                            {pPhone}
+                                                            {lc.phones.length > 1 && (
+                                                                <span className={styles.contactExtraMail}>
+                                                                    +{lc.phones.length - 1}
+                                                                </span>
+                                                            )}
+                                                        </span>
+                                                    )}
+                                                    {pEmail && (
+                                                        <span className={styles.contactStripMetaItem}>
+                                                            <TbMail size={12} />
+                                                            {pEmail}
+                                                            {lc.emails.length > 1 && (
+                                                                <span className={styles.contactExtraMail}>
+                                                                    +{lc.emails.length - 1}
+                                                                </span>
+                                                            )}
+                                                        </span>
+                                                    )}
+                                                </div>
+                                            )}
+                                        </div>
+                                        <button
+                                            type="button"
+                                            onClick={() => void handleQuickRemoveContact(lc.id)}
+                                            className={styles.contactRemoveBtn}
+                                            title={`${lc.name} bağlantısını kaldır`}
+                                            aria-label={`${lc.name} bağlantısını kaldır`}
+                                        >
+                                            <TbX size={13} />
+                                        </button>
+                                    </div>
+                                );
+                            })
+                        )}
+                    </div>
+
+                    <div className={styles.contactStripRight}>
+                        <div className={styles.contactStripSelect}>
+                            <CustomSelect
+                                options={availableContactOptions}
+                                value=""
+                                onChange={(val) => void handleQuickAddContact(val)}
+                                placeholder={
+                                    availableContactOptions.length === 0
+                                        ? linkedContacts.length > 0
+                                            ? "Tüm kişiler bağlı"
+                                            : "Kayıtlı kişi yok"
+                                        : "+ Kişi / kurum bağla..."
+                                }
+                                disabled={availableContactOptions.length === 0}
+                                ariaLabel="Projeye kişi bağla"
+                            />
+                        </div>
+                        <Link
+                            href="/contacts"
+                            className={styles.contactStripLink}
+                            title="Kişiler sayfasına git"
+                        >
+                            <span>Kişiler</span>
+                            <TbExternalLink size={12} />
+                        </Link>
                     </div>
                 </div>
 
@@ -1099,6 +1277,17 @@ export default function ProjectDetailPage() {
                                     className={styles.formInput}
                                     value={editAgreed}
                                     onChange={(e) => setEditAgreed(e.target.value)}
+                                />
+                            </div>
+
+                            <div className={styles.formField}>
+                                <label className={styles.formLabel}>Bağlı Kişiler / Kurumlar</label>
+                                <ContactMultiSelect
+                                    contacts={contacts}
+                                    selectedIds={editContactIds}
+                                    onChange={setEditContactIds}
+                                    placeholder="+ Kişi ekle..."
+                                    ariaLabel="Projeye bağlı kişiler"
                                 />
                             </div>
 

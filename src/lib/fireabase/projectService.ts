@@ -32,6 +32,10 @@ export interface ProjectItem {
     targetProfit?: number;
     isComplete: boolean;
     isBilled: boolean;
+    contactId?: string;
+    contactName?: string;
+    contactIds?: string[];
+    contactNames?: string[];
     notes?: string;
     createdAt?: Timestamp | unknown;
 }
@@ -47,7 +51,35 @@ export type NewProjectInput = {
     targetProfit?: number;
     isComplete?: boolean;
     isBilled?: boolean;
+    contactId?: string;
+    contactName?: string;
+    contactIds?: string[];
+    contactNames?: string[];
     notes?: string;
+};
+
+export const resolveProjectContactIds = (data: {
+    contactIds?: unknown;
+    contactId?: unknown;
+}): string[] => {
+    if (Array.isArray(data.contactIds)) {
+        return Array.from(
+            new Set(data.contactIds.map((v) => String(v || "").trim()).filter(Boolean))
+        );
+    }
+    const single = data.contactId ? String(data.contactId).trim() : "";
+    return single ? [single] : [];
+};
+
+export const resolveProjectContactNames = (data: {
+    contactNames?: unknown;
+    contactName?: unknown;
+}): string[] => {
+    if (Array.isArray(data.contactNames)) {
+        return data.contactNames.map((v) => String(v || "").trim()).filter(Boolean);
+    }
+    const single = data.contactName ? String(data.contactName).trim() : "";
+    return single ? [single] : [];
 };
 
 const PROJECTS_SUBCOLLECTION = "projects";
@@ -88,6 +120,10 @@ export const subscribeToUserProjects = (
                 targetProfit: Number(data.targetProfit) || 0,
                 isComplete: stage === "completed" ? true : isComplete,
                 isBilled: Boolean(data.isBilled),
+                contactId: resolveProjectContactIds(data)[0] || "",
+                contactName: resolveProjectContactNames(data)[0] || "",
+                contactIds: resolveProjectContactIds(data),
+                contactNames: resolveProjectContactNames(data),
                 notes: data.notes || "",
                 createdAt: data.createdAt,
             };
@@ -121,6 +157,10 @@ export const addProjectToUser = async (
         totalMoneyReceived: Number(project.totalMoneyReceived) || 0,
         isComplete,
         isBilled: Boolean(project.isBilled ?? false),
+        contactIds: resolveProjectContactIds(project),
+        contactNames: resolveProjectContactNames(project),
+        contactId: resolveProjectContactIds(project)[0] || "",
+        contactName: resolveProjectContactNames(project)[0] || "",
         notes: project.notes || "",
         createdAt: serverTimestamp(),
     });
@@ -165,7 +205,7 @@ export const updateUserProject = async (
     if (!userId || !projectId) return;
 
     const projectDocRef = doc(db, "users", userId, PROJECTS_SUBCOLLECTION, projectId);
-    const cleanUpdates: Record<string, string | number | boolean> = {};
+    const cleanUpdates: Record<string, string | number | boolean | string[]> = {};
 
     if (updates.name !== undefined) cleanUpdates.name = updates.name.trim();
     if (updates.type !== undefined) cleanUpdates.type = updates.type;
@@ -183,6 +223,26 @@ export const updateUserProject = async (
         cleanUpdates.stage = updates.isComplete ? "completed" : "in_progress";
     }
     if (updates.isBilled !== undefined) cleanUpdates.isBilled = Boolean(updates.isBilled);
+    if (updates.contactIds !== undefined) {
+        const cleanIds = Array.from(
+            new Set(updates.contactIds.map((v) => v.trim()).filter(Boolean))
+        );
+        cleanUpdates.contactIds = cleanIds;
+        cleanUpdates.contactId = cleanIds[0] || "";
+    } else if (updates.contactId !== undefined) {
+        const single = updates.contactId.trim();
+        cleanUpdates.contactId = single;
+        cleanUpdates.contactIds = single ? [single] : [];
+    }
+    if (updates.contactNames !== undefined) {
+        const cleanNames = updates.contactNames.map((v) => v.trim()).filter(Boolean);
+        cleanUpdates.contactNames = cleanNames;
+        cleanUpdates.contactName = cleanNames[0] || "";
+    } else if (updates.contactName !== undefined) {
+        const singleName = updates.contactName.trim();
+        cleanUpdates.contactName = singleName;
+        cleanUpdates.contactNames = singleName ? [singleName] : [];
+    }
     if (updates.notes !== undefined) cleanUpdates.notes = updates.notes;
 
     await updateDoc(projectDocRef, cleanUpdates);
@@ -267,6 +327,10 @@ export const subscribeToUserProject = (
                 targetProfit: Number(data.targetProfit) || 0,
                 isComplete: stage === "completed" ? true : isComplete,
                 isBilled: Boolean(data.isBilled),
+                contactId: resolveProjectContactIds(data)[0] || "",
+                contactName: resolveProjectContactNames(data)[0] || "",
+                contactIds: resolveProjectContactIds(data),
+                contactNames: resolveProjectContactNames(data),
                 notes: data.notes || "",
                 createdAt: data.createdAt,
             });

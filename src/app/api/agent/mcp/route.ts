@@ -16,6 +16,7 @@ import {
 } from "@/lib/agent/dashboardService";
 import {
     createCalculation,
+    createContact,
     createContract,
     createFinance,
     createProject,
@@ -23,16 +24,19 @@ import {
     createProjectTask,
     createProposal,
     createWorkItem,
+    getContact,
     getContract,
     getProjectDetails,
     getProposal,
     listCalculations,
+    listContacts,
     listContracts,
     listFinances,
     listProjects,
     listProposals,
     listWorkItems,
     updateCalculation,
+    updateContact,
     updateContract,
     updateFinance,
     updateProject,
@@ -289,6 +293,150 @@ const MCP_TOOLS: McpToolDefinition[] = [
         },
     },
 
+    // ================= CONTACTS =================
+    {
+        name: "list_contacts",
+        description:
+            "List saved contacts (individuals & companies) with phones, emails, address, and optional contract info. Supports filtering by type, role, or search query.",
+        requiredScope: "contacts:read",
+        kind: "read",
+        inputSchema: {
+            type: "object",
+            properties: {
+                type: {
+                    type: "string",
+                    enum: ["individual", "corporate"],
+                    description: "Optional filter by individual or corporate",
+                },
+                role: {
+                    type: "string",
+                    enum: ["client", "supplier", "partner", "other"],
+                    description: "Optional filter by role",
+                },
+                search: {
+                    type: "string",
+                    description: "Optional search string across name, phone, email, address, VKN/TC",
+                },
+            },
+            additionalProperties: false,
+        },
+    },
+    {
+        name: "get_contact",
+        description: "Get full details of a single contact including all phones, emails, contract info, and linked projects.",
+        requiredScope: "contacts:read",
+        kind: "read",
+        inputSchema: {
+            type: "object",
+            properties: {
+                id: { type: "string", description: "Contact document ID" },
+            },
+            required: ["id"],
+            additionalProperties: false,
+        },
+    },
+    {
+        name: "create_contact",
+        description:
+            "Create a new contact (individual or corporate). Only 'name' is required; supports multiple phones and multiple emails. Deletion is disabled.",
+        requiredScope: "contacts:write",
+        kind: "write",
+        inputSchema: {
+            type: "object",
+            properties: {
+                name: { type: "string", description: "Full name or company title" },
+                type: { type: "string", enum: ["individual", "corporate"] },
+                role: { type: "string", enum: ["client", "supplier", "partner", "other"] },
+                phone: { type: "string", description: "Shorthand for a single phone number" },
+                phones: {
+                    type: "array",
+                    items: {
+                        type: "object",
+                        properties: {
+                            number: { type: "string" },
+                            label: { type: "string" },
+                            isPrimary: { type: "boolean" },
+                        },
+                        required: ["number"],
+                    },
+                    description: "Multiple phone numbers (first or isPrimary=true is primary)",
+                },
+                email: { type: "string", description: "Shorthand for a single email address" },
+                emails: {
+                    type: "array",
+                    items: {
+                        type: "object",
+                        properties: {
+                            address: { type: "string" },
+                            label: { type: "string" },
+                            isPrimary: { type: "boolean" },
+                            receiveAutoMails: { type: "boolean" },
+                        },
+                        required: ["address"],
+                    },
+                    description: "Multiple email addresses",
+                },
+                address: { type: "string" },
+                identityOrTaxNo: { type: "string", description: "TC Kimlik No or VKN (optional)" },
+                taxOffice: { type: "string", description: "Corporate tax office (optional)" },
+                authorizedPerson: { type: "string", description: "Corporate authorized signer (optional)" },
+                notes: { type: "string" },
+            },
+            required: ["name"],
+            additionalProperties: false,
+        },
+    },
+    {
+        name: "update_contact",
+        description:
+            "Update an existing contact (name, type, role, phones, emails, address, contract fields, or notes). Automatically saves a backup before editing and syncs linked projects.",
+        requiredScope: "contacts:write",
+        kind: "write",
+        inputSchema: {
+            type: "object",
+            properties: {
+                id: { type: "string", description: "Contact document ID" },
+                name: { type: "string" },
+                type: { type: "string", enum: ["individual", "corporate"] },
+                role: { type: "string", enum: ["client", "supplier", "partner", "other"] },
+                phone: { type: "string" },
+                phones: {
+                    type: "array",
+                    items: {
+                        type: "object",
+                        properties: {
+                            number: { type: "string" },
+                            label: { type: "string" },
+                            isPrimary: { type: "boolean" },
+                        },
+                        required: ["number"],
+                    },
+                },
+                email: { type: "string" },
+                emails: {
+                    type: "array",
+                    items: {
+                        type: "object",
+                        properties: {
+                            address: { type: "string" },
+                            label: { type: "string" },
+                            isPrimary: { type: "boolean" },
+                            receiveAutoMails: { type: "boolean" },
+                        },
+                        required: ["address"],
+                    },
+                },
+                address: { type: "string" },
+                identityOrTaxNo: { type: "string" },
+                taxOffice: { type: "string" },
+                authorizedPerson: { type: "string" },
+                notes: { type: "string" },
+            },
+            required: ["id"],
+            additionalProperties: false,
+        },
+    },
+
     // ================= PROJECTS =================
     {
         name: "list_projects",
@@ -358,6 +506,11 @@ const MCP_TOOLS: McpToolDefinition[] = [
                 targetProfit: { type: "number" },
                 isComplete: { type: "boolean" },
                 isBilled: { type: "boolean" },
+                contactIds: {
+                    type: "array",
+                    items: { type: "string" },
+                    description: "Optional list of contact IDs linked to this project",
+                },
                 notes: { type: "string" },
             },
             required: ["name"],
@@ -366,7 +519,8 @@ const MCP_TOOLS: McpToolDefinition[] = [
     },
     {
         name: "update_project",
-        description: "Update an existing project's name, stage, details, payment, or notes.",
+        description:
+            "Update an existing project's name, stage, details, payment, linked contacts (contactIds), or notes. Creates an automatic backup first.",
         requiredScope: "projects:write",
         kind: "write",
         inputSchema: {
@@ -392,6 +546,11 @@ const MCP_TOOLS: McpToolDefinition[] = [
                 targetProfit: { type: "number" },
                 isComplete: { type: "boolean" },
                 isBilled: { type: "boolean" },
+                contactIds: {
+                    type: "array",
+                    items: { type: "string" },
+                    description: "Replace linked contact IDs for this project (empty array detaches all)",
+                },
                 notes: { type: "string" },
             },
             required: ["id"],
@@ -1232,6 +1391,20 @@ export async function POST(req: NextRequest) {
                 output = await createFinance(auth.agent, args);
             } else if (toolName === "update_finance") {
                 output = await updateFinance(auth.agent, args);
+            }
+            // Contacts tools
+            else if (toolName === "list_contacts") {
+                output = await listContacts(auth.agent.ownerUid, {
+                    type: typeof args.type === "string" ? args.type : undefined,
+                    role: typeof args.role === "string" ? args.role : undefined,
+                    search: typeof args.search === "string" ? args.search : undefined,
+                });
+            } else if (toolName === "get_contact") {
+                output = await getContact(auth.agent.ownerUid, String(args.id || ""));
+            } else if (toolName === "create_contact") {
+                output = await createContact(auth.agent, args);
+            } else if (toolName === "update_contact") {
+                output = await updateContact(auth.agent, args);
             } else {
                 return jsonRpcError(id, -32601, `Desteklenmeyen araç: ${toolName}`);
             }
@@ -1266,10 +1439,10 @@ export async function GET() {
     return NextResponse.json(
         {
             name: "cadance-dashboard-mcp",
-            version: "2.0.0",
+            version: "2.1.0",
             status: "ready",
             protocol: "MCP JSON-RPC 2.0 over HTTP POST",
-            modules: ["dashboard", "projects", "proposals", "contracts", "finance"],
+            modules: ["dashboard", "projects", "contacts", "proposals", "contracts", "finance"],
             deleteEnabled: false,
             mailEnabled: false,
         },

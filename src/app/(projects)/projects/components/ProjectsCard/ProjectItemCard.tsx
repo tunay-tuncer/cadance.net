@@ -8,9 +8,12 @@ import {
     MdEdit,
     MdCheck,
     MdClose,
+    MdPersonOutline,
 } from "react-icons/md";
-import { ProjectItem, ProjectStage, ProjectType } from "@/lib/fireabase/projectService";
+import { ProjectItem, ProjectStage, ProjectType, resolveProjectContactIds } from "@/lib/fireabase/projectService";
 import { PROJECT_STAGES } from "@/constants/workflowStatus";
+import { ContactItem } from "@/types/contact";
+import ContactMultiSelect from "@/components/ui/ContactMultiSelect/ContactMultiSelect";
 import ProjectTypeDropdown, { getProjectTypeConfig } from "./ProjectTypeDropdown";
 import CustomDatePicker from "@/components/ui/CustomDatePicker/CustomDatePicker";
 import StatusDropdown from "@/components/ui/StatusDropdown/StatusDropdown";
@@ -19,6 +22,7 @@ import Link from "next/link";
 
 interface ProjectItemCardProps {
     project: ProjectItem;
+    contacts: ContactItem[];
     onToggleBilled: (id: string, currentStatus: boolean) => void;
     onUpdate: (id: string, updates: Partial<ProjectItem>) => Promise<void>;
     onDelete: (id: string) => void;
@@ -32,6 +36,7 @@ const formatCurrency = (amount: number): string => {
 
 const ProjectItemCard: React.FC<ProjectItemCardProps> = ({
     project,
+    contacts,
     onToggleBilled,
     onUpdate,
     onDelete,
@@ -43,6 +48,20 @@ const ProjectItemCard: React.FC<ProjectItemCardProps> = ({
     const [editStartDate, setEditStartDate] = useState(
         project.startDate || format(new Date(), "yyyy-MM-dd")
     );
+    const projectContactIds = resolveProjectContactIds(project);
+    const [editContactIds, setEditContactIds] = useState<string[]>(projectContactIds);
+
+    const linkedContacts = projectContactIds
+        .map((id) => contacts.find((c) => c.id === id))
+        .filter((c): c is ContactItem => Boolean(c));
+    const resolvedContactNames =
+        linkedContacts.length > 0
+            ? linkedContacts.map((c) => c.name)
+            : project.contactNames && project.contactNames.length > 0
+              ? project.contactNames
+              : project.contactName
+                ? [project.contactName]
+                : [];
 
     const typeConfig = getProjectTypeConfig(project.type);
 
@@ -80,6 +99,7 @@ const ProjectItemCard: React.FC<ProjectItemCardProps> = ({
             setEditType(project.type || "Renovation");
             setEditAgreed(project.agreedPayment.toString());
             setEditStartDate(project.startDate || format(new Date(), "yyyy-MM-dd"));
+            setEditContactIds(projectContactIds);
         }
         setIsEditing(!isEditing);
     };
@@ -88,11 +108,16 @@ const ProjectItemCard: React.FC<ProjectItemCardProps> = ({
         e.preventDefault();
         e.stopPropagation();
         const trimmedName = editName.trim();
+        const matchedContacts = editContactIds
+            .map((id) => contacts.find((c) => c.id === id))
+            .filter((c): c is ContactItem => Boolean(c));
         await onUpdate(project.id, {
             ...(trimmedName ? { name: trimmedName } : {}),
             type: editType,
             agreedPayment: Number(editAgreed) || 0,
             startDate: editStartDate,
+            contactIds: matchedContacts.map((c) => c.id),
+            contactNames: matchedContacts.map((c) => c.name),
         });
         setIsEditing(false);
     };
@@ -104,6 +129,7 @@ const ProjectItemCard: React.FC<ProjectItemCardProps> = ({
         setEditType(project.type || "Renovation");
         setEditAgreed(project.agreedPayment.toString());
         setEditStartDate(project.startDate || format(new Date(), "yyyy-MM-dd"));
+        setEditContactIds(projectContactIds);
         setIsEditing(false);
     };
 
@@ -125,6 +151,20 @@ const ProjectItemCard: React.FC<ProjectItemCardProps> = ({
                     >
                         {project.name}
                     </h4>
+                    {resolvedContactNames.length > 0 && (
+                        <span
+                            className={styles.projectContactTag}
+                            title={`Bağlı Kişiler: ${resolvedContactNames.join(", ")}`}
+                        >
+                            <MdPersonOutline size={13} />
+                            <span>
+                                {resolvedContactNames[0]}
+                                {resolvedContactNames.length > 1
+                                    ? ` +${resolvedContactNames.length - 1}`
+                                    : ""}
+                            </span>
+                        </span>
+                    )}
                 </div>
 
                 <div className={styles.topRightArea}>
@@ -240,6 +280,16 @@ const ProjectItemCard: React.FC<ProjectItemCardProps> = ({
                                     onChange={(e) => setEditAgreed(e.target.value)}
                                 />
                             </div>
+                        </div>
+                        <div className={`${styles.editField} ${styles.editNameField}`}>
+                            <label className={styles.editLabel}>Bağlı Kişiler / Kurumlar</label>
+                            <ContactMultiSelect
+                                contacts={contacts}
+                                selectedIds={editContactIds}
+                                onChange={setEditContactIds}
+                                placeholder="+ Kişi ekle..."
+                                ariaLabel="Bağlı kişiler"
+                            />
                         </div>
                     </div>
                     <div className={styles.editButtonsRow}>

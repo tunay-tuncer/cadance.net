@@ -3,7 +3,13 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { MdCheckCircle, MdInfo } from 'react-icons/md';
 import { useAuth } from '@/context/AuthContext';
-import { ProjectItem, subscribeToUserProjects } from '@/lib/fireabase/projectService';
+import {
+    ProjectItem,
+    resolveProjectContactIds,
+    subscribeToUserProjects,
+} from '@/lib/fireabase/projectService';
+import { ContactItem, getPrimaryEmail } from '@/types/contact';
+import { subscribeToUserContacts } from '@/lib/fireabase/contactService';
 import { MailContentData, MailDesignConfig } from '@/types/mail';
 import { MAIL_TEMPLATES } from '../../templates/templateData';
 import { generateResponsiveEmailHtml } from '../../utils/htmlGenerator';
@@ -16,6 +22,7 @@ import styles from './MailBuilder.module.css';
 export default function MailBuilder() {
     const { user } = useAuth();
     const [projects, setProjects] = useState<ProjectItem[]>([]);
+    const [contacts, setContacts] = useState<ContactItem[]>([]);
     const [selectedProjectId, setSelectedProjectId] = useState<string>('');
 
     // Active template
@@ -40,17 +47,32 @@ export default function MailBuilder() {
         setTimeout(() => setToastMessage(null), 3000);
     }, []);
 
-    // Subscribe to projects from Firestore
+    // Subscribe to projects & contacts from Firestore
     useEffect(() => {
         if (!user?.uid) {
             setProjects([]);
+            setContacts([]);
             return;
         }
-        const unsubscribe = subscribeToUserProjects(user.uid, (data) => {
+        const unsubProjects = subscribeToUserProjects(user.uid, (data) => {
             setProjects(data);
         });
-        return () => unsubscribe();
+        const unsubContacts = subscribeToUserContacts(user.uid, (data) => {
+            setContacts(data);
+        });
+        return () => {
+            unsubProjects();
+            unsubContacts();
+        };
     }, [user?.uid]);
+
+    const selectedProjectContacts = useMemo(() => {
+        const proj = projects.find((p) => p.id === selectedProjectId);
+        if (!proj) return [];
+        return resolveProjectContactIds(proj)
+            .map((id) => contacts.find((c) => c.id === id))
+            .filter((c): c is ContactItem => Boolean(c));
+    }, [projects, selectedProjectId, contacts]);
 
     // Handle template switch
     const handleSelectTemplate = useCallback(
@@ -81,7 +103,7 @@ export default function MailBuilder() {
         showToast('Şablon varsayılan ayarlara sıfırlandı');
     }, [currentTemplate, showToast]);
 
-    // Handle project autofill selection
+    // Handle project autofill selection (including linked contacts & emails)
     const handleSelectProject = useCallback(
         (projectId: string) => {
             setSelectedProjectId(projectId);
@@ -90,11 +112,41 @@ export default function MailBuilder() {
             const proj = projects.find((p) => p.id === projectId);
             if (!proj) return;
 
+            const linkedContacts = resolveProjectContactIds(proj)
+                .map((id) => contacts.find((c) => c.id === id))
+                .filter((c): c is ContactItem => Boolean(c));
+
+            const primaryContact = linkedContacts[0] || null;
+            const greetingName = primaryContact
+                ? `Sn. ${
+                      primaryContact.type === 'corporate' && primaryContact.authorizedPerson?.trim()
+                          ? primaryContact.authorizedPerson.trim()
+                          : primaryContact.name
+                  }`
+                : `Sn. ${proj.name} Yetkilisi`;
+
+            // Collect primary email for To and any extra emails across linked contacts for CC
+            const primaryEmail = primaryContact ? getPrimaryEmail(primaryContact) : '';
+            const allEmailsSet = new Set<string>();
+            if (primaryEmail) allEmailsSet.add(primaryEmail);
+            for (const c of linkedContacts) {
+                for (const em of c.emails || []) {
+                    if (em.address.trim() && em.receiveAutoMails !== false) {
+                        allEmailsSet.add(em.address.trim());
+                    }
+                }
+            }
+            const allEmails = Array.from(allEmailsSet);
+            const toEmail = allEmails[0] || '';
+            const ccEmails = allEmails.slice(1).join(', ');
+
             setContent((prev) => ({
                 ...prev,
-                clientName: `Sn. ${proj.name} Yetkilisi`,
+                ...(toEmail ? { clientEmail: toEmail } : {}),
+                ...(ccEmails ? { ccEmail: ccEmails } : {}),
+                clientName: greetingName,
                 subject: `Cadance Studio | ${proj.name} Projesi Bilgilendirmesi`,
-                highlightText: `Sn. ${proj.name} Yetkilisi,`,
+                highlightText: `${greetingName},`,
                 primaryButtonUrl: `https://flow.cadancestudio.com/project/${proj.id}`,
                 bidDetails: prev.bidDetails
                     ? {
@@ -107,9 +159,38 @@ export default function MailBuilder() {
                     : undefined,
             }));
 
-            showToast(`"${proj.name}" proje bilgileri uygulandı`);
+            showToast(
+                primaryContact
+                    ? `"${proj.name}" proje ve kişi bilgileri uygulandı`
+                    : `"${proj.name}" proje bilgileri uygulandı`
+            );
         },
-        [projects, showToast]
+        [projects, contacts, showToast]
+    );
+
+    const handleApplyContact = useCallback(
+        (contact: ContactItem) => {
+            const primaryEmail = getPrimaryEmail(contact);
+            const extraEmails = (contact.emails || [])
+                .map((e) => e.address.trim())
+                .filter((addr) => addr && addr !== primaryEmail);
+            const greetingName = `Sn. ${
+                contact.type === 'corporate' && contact.authorizedPerson?.trim()
+                    ? contact.authorizedPerson.trim()
+                    : contact.name
+            }`;
+
+            setContent((prev) => ({
+                ...prev,
+                clientEmail: primaryEmail || prev.clientEmail,
+                ccEmail: extraEmails.length > 0 ? extraEmails.join(', ') : '',
+                clientName: greetingName,
+                highlightText: `${greetingName},`,
+            }));
+
+            showToast(`"${contact.name}" alıcı bilgileri dolduruldu`);
+        },
+        [showToast]
     );
 
     // Real-time generated email HTML
@@ -232,6 +313,9 @@ export default function MailBuilder() {
                 {/* LEFT: FORM & CONTROLS EDITOR */}
                 <MailEditor
                     content={content}
+                    contacts={contacts}
+                    projectLinkedContacts={selectedProjectContacts}
+                    onApplyContact={handleApplyContact}
                     onChangeContent={(updates) => setContent((prev) => ({ ...prev, ...updates }))}
                     design={design}
                     onChangeDesign={(updates) => setDesign((prev) => ({ ...prev, ...updates }))}

@@ -136,6 +136,14 @@ export default function SendMailModal({
                                 {content.clientEmail || 'Belirtilmedi'}
                             </span>
                         </div>
+                        {content.ccEmail && (
+                            <div className={styles.summaryRow}>
+                                <span>CC (Bilgi):</span>
+                                <span className={styles.summaryVal}>
+                                    {content.ccEmail}
+                                </span>
+                            </div>
+                        )}
                         <div className={styles.summaryRow}>
                             <span>Alıcı İsim:</span>
                             <span className={styles.summaryVal}>

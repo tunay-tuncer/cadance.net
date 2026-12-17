@@ -11,6 +11,7 @@ import {
     MdDashboard,
     MdAttachMoney,
     MdWorkOutline,
+    MdPeopleOutline,
     MdMailOutline,
     MdChair,
     MdArchitecture,
@@ -140,9 +141,17 @@ const Navbar = ({ currencySlot }: NavbarProps) => {
                 {user && (
                     <Link
                         href={"/projects"}
-                        className={pathname === "/projects" ? styles.activeNavLink : ""}
+                        className={pathname?.startsWith("/projects") ? styles.activeNavLink : ""}
                     >
                         PROJELER
+                    </Link>
+                )}
+                {user && (
+                    <Link
+                        href={"/contacts"}
+                        className={pathname?.startsWith("/contacts") ? styles.activeNavLink : ""}
+                    >
+                        KİŞİLER
                     </Link>
                 )}
                 {user && (
@@ -313,11 +322,21 @@ const Navbar = ({ currencySlot }: NavbarProps) => {
                         {user && (
                             <Link
                                 href={"/projects"}
-                                className={`${styles.mobileNavLink} ${pathname === "/projects" ? styles.activeMobileLink : ""}`}
+                                className={`${styles.mobileNavLink} ${pathname?.startsWith("/projects") ? styles.activeMobileLink : ""}`}
                                 onClick={() => setIsMobileMenuOpen(false)}
                             >
                                 <MdWorkOutline size={18} className={styles.mobileLinkIcon} />
                                 <span>PROJELER</span>
+                            </Link>
+                        )}
+                        {user && (
+                            <Link
+                                href={"/contacts"}
+                                className={`${styles.mobileNavLink} ${pathname?.startsWith("/contacts") ? styles.activeMobileLink : ""}`}
+                                onClick={() => setIsMobileMenuOpen(false)}
+                            >
+                                <MdPeopleOutline size={18} className={styles.mobileLinkIcon} />
+                                <span>KİŞİLER</span>
                             </Link>
                         )}
                         {user && (

@@ -378,6 +378,40 @@
     color: #ffffff;
 }
 
+.emailChipsRow {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem;
+    margin-top: 0.2rem;
+}
+
+.emailChipBtn {
+    padding: 0.14rem 0.45rem;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    background: rgba(255, 255, 255, 0.04);
+    color: #a1a1aa;
+    font-size: 0.66rem;
+    font-family: inherit;
+    cursor: pointer;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    transition: all 0.15s ease;
+}
+
+.emailChipBtn:hover {
+    background: rgba(255, 255, 255, 0.1);
+    color: #f4f4f5;
+}
+
+.emailChipBtnActive {
+    background: rgba(41, 114, 245, 0.16);
+    border-color: rgba(41, 114, 245, 0.4);
+    color: #93c5fd;
+}
+
 .toggleRow {
     display: flex;
     align-items: center;
@@ -447,6 +481,7 @@
     border: 1px solid rgba(255, 255, 255, 0.08);
     border-radius: 10px;
     overflow: hidden;
+    flex-shrink: 0;
     transition: border-color 0.15s ease, background 0.15s ease;
 }
 

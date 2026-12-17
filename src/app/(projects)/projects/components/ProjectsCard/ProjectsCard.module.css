@@ -605,8 +605,27 @@
 .projectIdentity {
     display: flex;
     flex-direction: column;
+    gap: 0.14rem;
     min-width: 0;
     flex: 1;
+}
+
+.projectContactTag {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    font-size: 0.72rem;
+    font-weight: 500;
+    color: #93c5fd;
+    max-width: 100%;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.projectContactTag span {
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .projectMetaBar {

@@ -46,7 +46,7 @@ interface AgentAuditLog {
 
 interface AgentRevision {
     id: string;
-    entityType: "contract" | "proposal" | "calculation" | "project" | "finance";
+    entityType: "contract" | "proposal" | "calculation" | "project" | "finance" | "contact";
     title: string;
     summary: string;
     tokenLabel: string;
@@ -60,6 +60,7 @@ const ENTITY_TYPE_LABELS: Record<AgentRevision["entityType"], string> = {
     calculation: "Maliyet Planı",
     project: "Proje",
     finance: "Finans",
+    contact: "Kişi",
 };
 
 function formatDateTime(iso: string | null): string {

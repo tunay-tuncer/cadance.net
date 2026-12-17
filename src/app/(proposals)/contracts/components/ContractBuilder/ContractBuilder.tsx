@@ -13,8 +13,14 @@ import {
 import { useAuth } from "@/context/AuthContext";
 import {
   ProjectItem,
+  resolveProjectContactIds,
   subscribeToUserProjects,
 } from "@/lib/fireabase/projectService";
+import {
+  ContactItem,
+  contactToContractClient,
+} from "@/types/contact";
+import { subscribeToUserContacts } from "@/lib/fireabase/contactService";
 import {
   ProjectInvoiceRecord,
   subscribeToProjectInvoices,
@@ -84,6 +90,7 @@ export default function ContractBuilder() {
 
   // Projects & Project-scoped Proposals (for 2-step Project -> Proposal import)
   const [projects, setProjects] = useState<ProjectItem[]>([]);
+  const [contacts, setContacts] = useState<ContactItem[]>([]);
   const [projectsLoadedUid, setProjectsLoadedUid] = useState<string>("");
   const [selectedImportProjectId, setSelectedImportProjectId] =
     useState<string>("");
@@ -103,6 +110,10 @@ export default function ContractBuilder() {
   const activeProjects = useMemo(
     () => (userUid ? projects : []),
     [userUid, projects]
+  );
+  const activeContacts = useMemo(
+    () => (userUid ? contacts : []),
+    [userUid, contacts]
   );
   const projectsLoading = Boolean(userUid && projectsLoadedUid !== userUid);
 
@@ -200,14 +211,20 @@ export default function ContractBuilder() {
     return () => window.removeEventListener("beforeunload", handleBeforeUnload);
   }, [hasUnsavedChanges]);
 
-  // 1. Subscribe to user's projects
+  // 1. Subscribe to user's projects & contacts
   useEffect(() => {
     if (!userUid) return;
-    const unsub = subscribeToUserProjects(userUid, (fetched) => {
+    const unsubProjects = subscribeToUserProjects(userUid, (fetched) => {
       setProjects(fetched);
       setProjectsLoadedUid(userUid);
     });
-    return () => unsub();
+    const unsubContacts = subscribeToUserContacts(userUid, (fetched) => {
+      setContacts(fetched);
+    });
+    return () => {
+      unsubProjects();
+      unsubContacts();
+    };
   }, [userUid]);
 
   // 2. Subscribe ONLY to the selected project's saved proposals
@@ -286,6 +303,15 @@ export default function ContractBuilder() {
 
     setContractData((prev) => {
       const base = resetContractSelection ? createDefaultContractData() : prev;
+      const matchedProj = activeProjects.find((p) => p.id === proposal.projectId);
+      const firstContactId = matchedProj ? resolveProjectContactIds(matchedProj)[0] : "";
+      const matchedContact = firstContactId
+        ? activeContacts.find((c) => c.id === firstContactId)
+        : null;
+      const mappedContactClient = matchedContact
+        ? contactToContractClient(matchedContact)
+        : null;
+
       return {
         ...base,
         projectId: proposal.projectId,
@@ -294,12 +320,13 @@ export default function ContractBuilder() {
           proposal.invoiceNumber || proposal.data?.invoiceNumber || proposal.name,
         contractName: suggestedName,
         projectName: projectLabel || proposal.data?.documentTitle || base.projectName,
-        propertyAddress: clientAddr || base.propertyAddress,
+        propertyAddress: clientAddr || mappedContactClient?.address || base.propertyAddress,
         client: {
           ...base.client,
-          name: proposal.data?.clientName || base.client.name,
-          email: proposal.data?.clientEmail || base.client.email,
-          address: clientAddr || base.client.address,
+          ...(mappedContactClient || {}),
+          name: proposal.data?.clientName || mappedContactClient?.name || base.client.name,
+          email: proposal.data?.clientEmail || mappedContactClient?.email || base.client.email,
+          address: clientAddr || mappedContactClient?.address || base.client.address,
         },
         items: normalizeScopeItems(mappedItems),
         subtotal: computedSubtotal,
@@ -423,6 +450,13 @@ export default function ContractBuilder() {
 
         const total = mappedItems.reduce((s, i) => s + i.amount, 0);
         const projName = proj?.name || calc.projectName || "";
+        const firstContactId = proj ? resolveProjectContactIds(proj)[0] : "";
+        const matchedContact = firstContactId
+          ? activeContacts.find((c) => c.id === firstContactId)
+          : null;
+        const mappedContactClient = matchedContact
+          ? contactToContractClient(matchedContact)
+          : undefined;
 
         setSelectedImportProjectId(urlProjectId);
         setSelectedContractId(null);
@@ -434,6 +468,7 @@ export default function ContractBuilder() {
               ? `${projName} — Tadilat Sözleşmesi`
               : `${calc.name} — Tadilat Sözleşmesi`,
             projectName: projName,
+            ...(mappedContactClient ? { client: mappedContactClient } : {}),
             items: normalizeScopeItems(mappedItems),
             subtotal: total,
             isInvoiced: isProjectBilled,
@@ -463,12 +498,20 @@ export default function ContractBuilder() {
           handledQueryRef.current = queryKey;
           setSelectedImportProjectId(proj.id);
           const isProjectBilled = Boolean(proj.isBilled);
+          const firstContactId = resolveProjectContactIds(proj)[0] || "";
+          const matchedContact = firstContactId
+            ? activeContacts.find((c) => c.id === firstContactId)
+            : null;
+          const mappedContactClient = matchedContact
+            ? contactToContractClient(matchedContact)
+            : undefined;
           setSelectedContractId(null);
           setContractData(
             createDefaultContractData({
               projectId: proj.id,
               projectName: proj.name,
               contractName: `${proj.name} — Tadilat Sözleşmesi`,
+              ...(mappedContactClient ? { client: mappedContactClient } : {}),
               isInvoiced: isProjectBilled,
               showBankDetails: true,
             })
@@ -493,6 +536,7 @@ export default function ContractBuilder() {
     activeContracts,
     activeProjectProposals,
     activeProjects,
+    activeContacts,
     userUid,
   ]);
 
@@ -544,6 +588,15 @@ export default function ContractBuilder() {
         ...prev.client,
         [field]: value,
       },
+    }));
+    setHasUnsavedChanges(true);
+  };
+
+  const handleApplyContact = (contact: ContactItem) => {
+    const mapped = contactToContractClient(contact);
+    setContractData((prev) => ({
+      ...prev,
+      client: mapped,
     }));
     setHasUnsavedChanges(true);
   };
@@ -973,6 +1026,8 @@ export default function ContractBuilder() {
           key={formSessionKey}
           data={contractData}
           projects={activeProjects}
+          contacts={activeContacts}
+          onApplyContact={handleApplyContact}
           onChange={handleFieldChange}
           onClientChange={handleClientChange}
           onAddScopeItem={handleAddScopeItem}

@@ -23,6 +23,9 @@ import {
 } from "@/lib/fireabase/projectService";
 import { PROJECT_STAGES } from "@/constants/workflowStatus";
 import StatusDropdown from "@/components/ui/StatusDropdown/StatusDropdown";
+import ContactMultiSelect from "@/components/ui/ContactMultiSelect/ContactMultiSelect";
+import { ContactItem } from "@/types/contact";
+import { subscribeToUserContacts } from "@/lib/fireabase/contactService";
 import {
     FinanceItem,
     isRealizedFinanceStatus,
@@ -37,6 +40,7 @@ import styles from "./ProjectsCard.module.css";
 const ProjectsCard = () => {
     const { user } = useAuth();
     const [projects, setProjects] = useState<ProjectItem[]>([]);
+    const [contacts, setContacts] = useState<ContactItem[]>([]);
     const [financeRecords, setFinanceRecords] = useState<FinanceItem[]>([]);
     const [loading, setLoading] = useState<boolean>(Boolean(user?.uid));
 
@@ -44,6 +48,7 @@ const ProjectsCard = () => {
     const [projectName, setProjectName] = useState<string>("");
     const [projectType, setProjectType] = useState<ProjectType>("Renovation");
     const [projectStage, setProjectStage] = useState<ProjectStage>("discovery");
+    const [selectedContactIds, setSelectedContactIds] = useState<string[]>([]);
     const [stageFilter, setStageFilter] = useState<ProjectStage | "all">("all");
     const [agreedPayment, setAgreedPayment] = useState<string>("");
     const [startDate, setStartDate] = useState<string>(format(new Date(), "yyyy-MM-dd"));
@@ -59,6 +64,7 @@ const ProjectsCard = () => {
     useEffect(() => {
         if (!user?.uid) {
             setProjects([]);
+            setContacts([]);
             setFinanceRecords([]);
             setLoading(false);
             return;
@@ -69,12 +75,17 @@ const ProjectsCard = () => {
             setLoading(false);
         });
 
+        const unsubContacts = subscribeToUserContacts(user.uid, (fetchedContacts) => {
+            setContacts(fetchedContacts);
+        });
+
         const unsubFinances = subscribeToUserFinanceRecords(user.uid, (fetchedRecords) => {
             setFinanceRecords(fetchedRecords);
         });
 
         return () => {
             unsubProjects();
+            unsubContacts();
             unsubFinances();
         };
     }, [user?.uid]);
@@ -125,6 +136,10 @@ const ProjectsCard = () => {
         if (e) e.preventDefault();
         if (!user?.uid || !projectName.trim() || submitting) return;
 
+        const matchedContacts = selectedContactIds
+            .map((id) => contacts.find((c) => c.id === id))
+            .filter((c): c is ContactItem => Boolean(c));
+
         setSubmitting(true);
         try {
             await addProjectToUser(user.uid, {
@@ -137,12 +152,15 @@ const ProjectsCard = () => {
                 totalMoneySpent: 0,
                 isBilled: isBilled,
                 isComplete: projectStage === "completed",
+                contactIds: matchedContacts.map((c) => c.id),
+                contactNames: matchedContacts.map((c) => c.name),
             });
 
             // Reset inputs
             setProjectName("");
             setProjectType("Renovation");
             setProjectStage("discovery");
+            setSelectedContactIds([]);
             setAgreedPayment("");
             setIsBilled(false);
             setShowAdvanced(false);
@@ -286,6 +304,17 @@ const ProjectsCard = () => {
                                     />
                                 </div>
                             </div>
+
+                            <div className={styles.inputGroup}>
+                                <label className={styles.fieldLabel}>Bağlı Kişiler / Kurumlar</label>
+                                <ContactMultiSelect
+                                    contacts={contacts}
+                                    selectedIds={selectedContactIds}
+                                    onChange={setSelectedContactIds}
+                                    placeholder="+ Kişi ekle..."
+                                    ariaLabel="Projeye bağlı kişiler"
+                                />
+                            </div>
                         </div>
 
                         <div className={styles.advancedBottomBar}>
@@ -377,6 +406,7 @@ const ProjectsCard = () => {
                                 <ProjectItemCard
                                     key={project.id}
                                     project={project}
+                                    contacts={contacts}
                                     onToggleBilled={handleToggleBilled}
                                     onUpdate={handleUpdateProject}
                                     onDelete={handleRequestDelete}
@@ -401,6 +431,7 @@ const ProjectsCard = () => {
                                 <ProjectItemCard
                                     key={project.id}
                                     project={project}
+                                    contacts={contacts}
                                     onToggleBilled={handleToggleBilled}
                                     onUpdate={handleUpdateProject}
                                     onDelete={handleRequestDelete}
@@ -422,6 +453,7 @@ const ProjectsCard = () => {
                                 <ProjectItemCard
                                     key={project.id}
                                     project={project}
+                                    contacts={contacts}
                                     onToggleBilled={handleToggleBilled}
                                     onUpdate={handleUpdateProject}
                                     onDelete={handleRequestDelete}

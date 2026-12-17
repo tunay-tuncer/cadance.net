@@ -1,13 +1,22 @@
 "use client";
 
-import { ChangeEvent } from "react";
-import { TbFileInvoice, TbPlus, TbTrash } from "react-icons/tb";
+import { ChangeEvent, useState } from "react";
+import { TbFileInvoice, TbPlus, TbTrash, TbUserCheck } from "react-icons/tb";
 import CustomDatePicker from "@/components/ui/CustomDatePicker/CustomDatePicker";
+import CustomSelect, { SelectOption } from "@/components/ui/CustomSelect/CustomSelect";
+import {
+    ContactItem,
+    CONTACT_TYPE_LABELS,
+    getPrimaryEmail,
+} from "@/types/contact";
 import { InvoiceData, InvoiceItem, calculateTotal } from "../../types/invoice";
 import styles from "./InvoiceForm.module.css";
 
 interface InvoiceFormProps {
     data: InvoiceData;
+    contacts?: ContactItem[];
+    projectLinkedContacts?: ContactItem[];
+    onApplyContact?: (contact: ContactItem) => void;
     onChange: <K extends keyof InvoiceData>(field: K, value: InvoiceData[K]) => void;
     onAddItem: () => void;
     onDeleteItem: (id: string) => void;
@@ -16,16 +25,43 @@ interface InvoiceFormProps {
 
 export default function InvoiceForm({
     data,
+    contacts = [],
+    projectLinkedContacts = [],
+    onApplyContact,
     onChange,
     onAddItem,
     onDeleteItem,
     onItemChange,
 }: InvoiceFormProps) {
+    const [selectedContactId, setSelectedContactId] = useState<string>("");
+
     const handleInputChange =
         <K extends keyof InvoiceData>(field: K) =>
         (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
             onChange(field, e.target.value as InvoiceData[K]);
         };
+
+    const contactOptions: SelectOption[] = [
+        { value: "", label: "Kayıtlı kişiden doldur..." },
+        ...contacts.map((c) => ({
+            value: c.id,
+            label: c.name,
+            subtext: `${CONTACT_TYPE_LABELS[c.type]}${getPrimaryEmail(c) ? ` • ${getPrimaryEmail(c)}` : c.phone ? ` • ${c.phone}` : ""}`,
+        })),
+    ];
+
+    const matchedEmailContact =
+        contacts.find((c) => c.id === selectedContactId) ||
+        projectLinkedContacts.find((c) => c.name === data.clientName) ||
+        null;
+
+    const handlePickContact = (contactId: string) => {
+        setSelectedContactId(contactId);
+        const found = contacts.find((c) => c.id === contactId);
+        if (found && onApplyContact) {
+            onApplyContact(found);
+        }
+    };
 
     const calculatedTotal = calculateTotal(data.items);
 
@@ -166,7 +202,42 @@ export default function InvoiceForm({
 
                 {/* 3. MÜŞTERİ BİLGİLERİ */}
                 <div className={styles.sectionGroup}>
-                    <span className={styles.groupLabel}>Müşteri Bilgileri</span>
+                    <div className={styles.groupHeaderRow}>
+                        <span className={styles.groupLabel}>Müşteri Bilgileri</span>
+                    </div>
+
+                    {projectLinkedContacts.length > 0 && onApplyContact && (
+                        <div className={styles.emailChipsRow}>
+                            {projectLinkedContacts.map((pc) => (
+                                <button
+                                    key={pc.id}
+                                    type="button"
+                                    onClick={() => {
+                                        setSelectedContactId(pc.id);
+                                        onApplyContact(pc);
+                                    }}
+                                    className={styles.quickContactBtn}
+                                    title={`Projenin bağlı kişisini forma aktar: ${pc.name}`}
+                                >
+                                    <TbUserCheck size={13} />
+                                    <span>{pc.name}</span>
+                                </button>
+                            ))}
+                        </div>
+                    )}
+
+                    {contacts.length > 0 && onApplyContact && (
+                        <div className={styles.field}>
+                            <CustomSelect
+                                options={contactOptions}
+                                value={selectedContactId}
+                                onChange={handlePickContact}
+                                placeholder="Kayıtlı kişiden doldur..."
+                                ariaLabel="Kayıtlı kişiden müşteri bilgilerini doldur"
+                            />
+                        </div>
+                    )}
+
                     <div className={styles.rowGrid}>
                         <div className={styles.field}>
                             <label className={styles.fieldLabel}>Müşteri / Firma Adı</label>
@@ -187,6 +258,26 @@ export default function InvoiceForm({
                                 placeholder="iletisim@firma.com"
                                 className={styles.input}
                             />
+                            {matchedEmailContact && matchedEmailContact.emails.length > 1 && (
+                                <div className={styles.emailChipsRow}>
+                                    {matchedEmailContact.emails.map((em) => (
+                                        <button
+                                            key={em.id}
+                                            type="button"
+                                            onClick={() => onChange("clientEmail", em.address)}
+                                            className={`${styles.emailChipBtn} ${
+                                                data.clientEmail === em.address
+                                                    ? styles.emailChipBtnActive
+                                                    : ""
+                                            }`}
+                                            title={em.label ? `${em.label}: ${em.address}` : em.address}
+                                        >
+                                            {em.label ? `${em.label}: ` : ""}
+                                            {em.address}
+                                        </button>
+                                    ))}
+                                </div>
+                            )}
                         </div>
                     </div>
                     <div className={styles.field}>

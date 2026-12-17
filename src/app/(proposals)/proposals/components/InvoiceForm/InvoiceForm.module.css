@@ -394,6 +394,65 @@
     margin-left: 0.35rem;
 }
 
+.quickContactBtn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.32rem;
+    padding: 0.22rem 0.6rem;
+    border-radius: 6px;
+    background: rgba(41, 114, 245, 0.12);
+    border: 1px solid rgba(41, 114, 245, 0.3);
+    color: #93c5fd;
+    font-size: 0.7rem;
+    font-weight: 600;
+    font-family: inherit;
+    cursor: pointer;
+    white-space: nowrap;
+    max-width: 240px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    transition: all 0.15s ease;
+}
+
+.quickContactBtn:hover {
+    background: rgba(41, 114, 245, 0.22);
+    color: #ffffff;
+}
+
+.emailChipsRow {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem;
+    margin-top: 0.2rem;
+}
+
+.emailChipBtn {
+    padding: 0.14rem 0.45rem;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    background: rgba(255, 255, 255, 0.04);
+    color: #a1a1aa;
+    font-size: 0.66rem;
+    font-family: inherit;
+    cursor: pointer;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    transition: all 0.15s ease;
+}
+
+.emailChipBtn:hover {
+    background: rgba(255, 255, 255, 0.1);
+    color: #f4f4f5;
+}
+
+.emailChipBtnActive {
+    background: rgba(41, 114, 245, 0.16);
+    border-color: rgba(41, 114, 245, 0.4);
+    color: #93c5fd;
+}
+
 @media (max-width: 1024px) {
     .formCard {
         height: auto;

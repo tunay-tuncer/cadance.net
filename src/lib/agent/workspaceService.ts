@@ -20,6 +20,14 @@ import {
     resolveProposalStatus,
 } from "@/constants/workflowStatus";
 import { computeContractFinancials } from "@/lib/contracts/contractUtils";
+import {
+    ContactEmail,
+    ContactPhone,
+    normalizeContactEmails,
+    normalizeContactPhones,
+    resolveContactRole,
+    resolveContactType,
+} from "@/types/contact";
 
 const DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 const PROJECT_TYPES = ["Drawing", "Modelling", "Renovation"] as const;
@@ -105,6 +113,48 @@ function isRealizedFinanceStatus(status?: string): boolean {
 // 1. PROJECTS (projects + project notes + project tasks)
 // ============================================================================
 
+const CONTACT_TYPE_VALUES = ["individual", "corporate"] as const;
+const CONTACT_ROLE_VALUES = ["client", "supplier", "partner", "other"] as const;
+
+function resolveProjectContactIdsRaw(d: Record<string, unknown>): string[] {
+    if (Array.isArray(d.contactIds)) {
+        return Array.from(new Set(d.contactIds.map((v) => String(v || "").trim()).filter(Boolean)));
+    }
+    const single = d.contactId ? String(d.contactId).trim() : "";
+    return single ? [single] : [];
+}
+
+function resolveProjectContactNamesRaw(d: Record<string, unknown>): string[] {
+    if (Array.isArray(d.contactNames)) {
+        return d.contactNames.map((v) => String(v || "").trim()).filter(Boolean);
+    }
+    const single = d.contactName ? String(d.contactName).trim() : "";
+    return single ? [single] : [];
+}
+
+async function resolveContactNamesByIdsAdmin(
+    ownerUid: string,
+    contactIds: string[]
+): Promise<{ ids: string[]; names: string[] }> {
+    const cleanIds = Array.from(new Set(contactIds.map((id) => id.trim()).filter(Boolean)));
+    if (cleanIds.length === 0) return { ids: [], names: [] };
+
+    const db = getAdminDb();
+    const contactsCol = db.collection("users").doc(ownerUid).collection("contacts");
+    const snaps = await Promise.all(cleanIds.map((id) => contactsCol.doc(id).get()));
+
+    const validIds: string[] = [];
+    const validNames: string[] = [];
+    for (const snap of snaps) {
+        if (!snap.exists) {
+            throw new ResourceNotFoundError(`Belirtilen kişi bulunamadı (id: ${snap.id}).`);
+        }
+        validIds.push(snap.id);
+        validNames.push(String(snap.data()?.name || "İsimsiz Kişi"));
+    }
+    return { ids: validIds, names: validNames };
+}
+
 export const createProjectSchema = z
     .object({
         name: z.string().trim().min(1, "Proje adı boş olamaz.").max(160),
@@ -115,6 +165,7 @@ export const createProjectSchema = z
         targetProfit: z.number().min(0).max(1_000_000_000).optional(),
         isComplete: z.boolean().optional(),
         isBilled: z.boolean().optional(),
+        contactIds: z.array(z.string().trim().min(1).max(128)).max(50).optional(),
         notes: z.string().max(4000).optional(),
     })
     .strict();
@@ -130,6 +181,7 @@ export const updateProjectSchema = z
         targetProfit: z.number().min(0).max(1_000_000_000).optional(),
         isComplete: z.boolean().optional(),
         isBilled: z.boolean().optional(),
+        contactIds: z.array(z.string().trim().min(1).max(128)).max(50).optional(),
         notes: z.string().max(4000).optional(),
     })
     .strict()
@@ -143,6 +195,7 @@ export const updateProjectSchema = z
             d.targetProfit !== undefined ||
             d.isComplete !== undefined ||
             d.isBilled !== undefined ||
+            d.contactIds !== undefined ||
             d.notes !== undefined,
         { message: "Güncellenecek en az bir proje alanı gönderilmelidir." }
     );
@@ -211,6 +264,8 @@ export async function listProjects(
             targetProfit: Number(d.targetProfit) || 0,
             isComplete: stage === "completed" ? true : isComplete,
             isBilled: Boolean(d.isBilled),
+            contactIds: resolveProjectContactIdsRaw(d),
+            contactNames: resolveProjectContactNamesRaw(d),
             notes: String(d.notes || ""),
             createdAt: toIso(d.createdAt),
         };
@@ -252,6 +307,8 @@ export async function getProjectDetails(
         targetProfit: Number(d.targetProfit) || 0,
         isComplete: stage === "completed" ? true : isComplete,
         isBilled: Boolean(d.isBilled),
+        contactIds: resolveProjectContactIdsRaw(d),
+        contactNames: resolveProjectContactNamesRaw(d),
         notes: String(d.notes || ""),
         createdAt: toIso(d.createdAt),
     };
@@ -303,6 +360,9 @@ export async function createProject(agent: AuthenticatedAgentContext, rawPayload
 
     const stage = parsed.stage ?? (parsed.isComplete ? "completed" : "discovery");
     const isComplete = stage === "completed" || Boolean(parsed.isComplete ?? false);
+    const resolvedContacts = parsed.contactIds
+        ? await resolveContactNamesByIdsAdmin(agent.ownerUid, parsed.contactIds)
+        : { ids: [], names: [] };
 
     const docData = {
         name: parsed.name,
@@ -315,6 +375,10 @@ export async function createProject(agent: AuthenticatedAgentContext, rawPayload
         targetProfit: parsed.targetProfit ?? 0,
         isComplete,
         isBilled: parsed.isBilled ?? false,
+        contactIds: resolvedContacts.ids,
+        contactNames: resolvedContacts.names,
+        contactId: resolvedContacts.ids[0] || "",
+        contactName: resolvedContacts.names[0] || "",
         notes: parsed.notes ?? "",
         source: "hermes-agent",
         lastModifiedBy: agentMeta(agent),
@@ -382,6 +446,16 @@ export async function updateProject(agent: AuthenticatedAgentContext, rawPayload
         updates.stage = parsed.isComplete ? "completed" : "in_progress";
     }
     if (parsed.isBilled !== undefined) updates.isBilled = parsed.isBilled;
+    if (parsed.contactIds !== undefined) {
+        const resolvedContacts = await resolveContactNamesByIdsAdmin(
+            agent.ownerUid,
+            parsed.contactIds
+        );
+        updates.contactIds = resolvedContacts.ids;
+        updates.contactNames = resolvedContacts.names;
+        updates.contactId = resolvedContacts.ids[0] || "";
+        updates.contactName = resolvedContacts.names[0] || "";
+    }
     if (parsed.notes !== undefined) updates.notes = parsed.notes;
 
     await docRef.update(updates);
@@ -2097,6 +2171,417 @@ export async function updateFinance(agent: AuthenticatedAgentContext, rawPayload
         expense: nextExpense,
         summary: nextSummary,
         status: nextStatus,
+        backupRevisionId: revisionId,
+    };
+}
+
+// ============================================================================
+// 5. CONTACTS (users/{uid}/contacts — multi-phone, multi-email, auto-backup)
+// ============================================================================
+
+const contactPhoneInputSchema = z
+    .object({
+        id: z.string().trim().max(64).optional(),
+        number: z.string().trim().min(1, "Telefon numarası boş olamaz.").max(60),
+        label: z.string().trim().max(60).optional(),
+        isPrimary: z.boolean().optional(),
+    })
+    .strict();
+
+const contactEmailInputSchema = z
+    .object({
+        id: z.string().trim().max(64).optional(),
+        address: z.string().trim().email("Geçerli bir e-posta adresi girilmelidir.").max(200),
+        label: z.string().trim().max(60).optional(),
+        isPrimary: z.boolean().optional(),
+        receiveAutoMails: z.boolean().optional(),
+    })
+    .strict();
+
+export const createContactSchema = z
+    .object({
+        name: z.string().trim().min(1, "Kişi veya kurum adı boş olamaz.").max(200),
+        type: z.enum(CONTACT_TYPE_VALUES).default("individual"),
+        role: z.enum(CONTACT_ROLE_VALUES).default("client"),
+        phone: z.string().trim().max(60).optional(),
+        phones: z.array(contactPhoneInputSchema).max(20).optional(),
+        email: z.string().trim().email("Geçerli bir e-posta adresi girilmelidir.").max(200).optional(),
+        emails: z.array(contactEmailInputSchema).max(20).optional(),
+        address: z.string().trim().max(500).default(""),
+        identityOrTaxNo: z.string().trim().max(40).default(""),
+        taxOffice: z.string().trim().max(120).default(""),
+        authorizedPerson: z.string().trim().max(160).default(""),
+        notes: z.string().trim().max(4000).default(""),
+    })
+    .strict();
+
+export const updateContactSchema = z
+    .object({
+        id: z.string().trim().min(1).max(128),
+        name: z.string().trim().min(1).max(200).optional(),
+        type: z.enum(CONTACT_TYPE_VALUES).optional(),
+        role: z.enum(CONTACT_ROLE_VALUES).optional(),
+        phone: z.string().trim().max(60).optional(),
+        phones: z.array(contactPhoneInputSchema).max(20).optional(),
+        email: z.string().trim().email("Geçerli bir e-posta adresi girilmelidir.").max(200).optional(),
+        emails: z.array(contactEmailInputSchema).max(20).optional(),
+        address: z.string().trim().max(500).optional(),
+        identityOrTaxNo: z.string().trim().max(40).optional(),
+        taxOffice: z.string().trim().max(120).optional(),
+        authorizedPerson: z.string().trim().max(160).optional(),
+        notes: z.string().trim().max(4000).optional(),
+    })
+    .strict()
+    .refine(
+        (d) =>
+            d.name !== undefined ||
+            d.type !== undefined ||
+            d.role !== undefined ||
+            d.phone !== undefined ||
+            d.phones !== undefined ||
+            d.email !== undefined ||
+            d.emails !== undefined ||
+            d.address !== undefined ||
+            d.identityOrTaxNo !== undefined ||
+            d.taxOffice !== undefined ||
+            d.authorizedPerson !== undefined ||
+            d.notes !== undefined,
+        { message: "Güncellenecek en az bir kişi alanı gönderilmelidir." }
+    );
+
+function mapAdminContactDoc(id: string, d: Record<string, unknown>) {
+    const rawPhones: ContactPhone[] = Array.isArray(d.phones)
+        ? (d.phones as ContactPhone[])
+        : typeof d.phone === "string" && d.phone.trim()
+          ? [{ id: "phone_1", number: d.phone.trim(), label: "", isPrimary: true }]
+          : [];
+    const phones = normalizeContactPhones(rawPhones);
+    const primaryPhone = phones.find((p) => p.isPrimary)?.number || phones[0]?.number || "";
+
+    const rawEmails: ContactEmail[] = Array.isArray(d.emails)
+        ? (d.emails as ContactEmail[])
+        : typeof d.email === "string" && d.email.trim()
+          ? [{ id: "email_1", address: d.email.trim(), label: "", isPrimary: true, receiveAutoMails: true }]
+          : [];
+    const emails = normalizeContactEmails(rawEmails);
+    const primaryEmail = emails.find((e) => e.isPrimary)?.address || emails[0]?.address || "";
+
+    const type = resolveContactType(d.type);
+
+    return {
+        id,
+        name: String(d.name || "İsimsiz Kişi"),
+        type,
+        role: resolveContactRole(d.role),
+        phone: primaryPhone,
+        phones,
+        primaryEmail,
+        emails,
+        address: String(d.address || ""),
+        identityOrTaxNo: String(d.identityOrTaxNo || ""),
+        taxOffice: type === "corporate" ? String(d.taxOffice || "") : "",
+        authorizedPerson: type === "corporate" ? String(d.authorizedPerson || "") : "",
+        notes: String(d.notes || ""),
+        createdAt: toIso(d.createdAt),
+        updatedAt: toIso(d.updatedAt),
+    };
+}
+
+export async function listContacts(
+    ownerUid: string,
+    options?: { type?: string; role?: string; search?: string }
+) {
+    const db = getAdminDb();
+    const snap = await db
+        .collection("users")
+        .doc(ownerUid)
+        .collection("contacts")
+        .limit(300)
+        .get();
+
+    let items = snap.docs
+        .map((docSnap) => mapAdminContactDoc(docSnap.id, docSnap.data()))
+        .sort((a, b) => a.name.localeCompare(b.name, "tr-TR", { sensitivity: "base" }));
+
+    if (options?.type) {
+        items = items.filter((c) => c.type === options.type);
+    }
+    if (options?.role) {
+        items = items.filter((c) => c.role === options.role);
+    }
+    if (options?.search && options.search.trim()) {
+        const q = options.search.trim().toLocaleLowerCase("tr-TR");
+        items = items.filter((c) => {
+            const haystack = [
+                c.name,
+                c.phone,
+                ...c.phones.map((p) => `${p.number} ${p.label || ""}`),
+                ...c.emails.map((e) => `${e.address} ${e.label || ""}`),
+                c.address,
+                c.identityOrTaxNo,
+                c.taxOffice,
+                c.authorizedPerson,
+                c.notes,
+            ]
+                .join(" ")
+                .toLocaleLowerCase("tr-TR");
+            return haystack.includes(q);
+        });
+    }
+
+    return items;
+}
+
+export async function getContact(ownerUid: string, contactId: string) {
+    const db = getAdminDb();
+    const docSnap = await db
+        .collection("users")
+        .doc(ownerUid)
+        .collection("contacts")
+        .doc(contactId)
+        .get();
+
+    if (!docSnap.exists) {
+        throw new ResourceNotFoundError("Belirtilen kişi bulunamadı.");
+    }
+
+    const contact = mapAdminContactDoc(docSnap.id, docSnap.data() || {});
+
+    // Also include projects linked to this contact
+    const projectsCol = db.collection("users").doc(ownerUid).collection("projects");
+    const [arraySnap, legacySnap] = await Promise.all([
+        projectsCol.where("contactIds", "array-contains", contactId).get(),
+        projectsCol.where("contactId", "==", contactId).get(),
+    ]);
+    const projMap = new Map<string, Record<string, unknown>>();
+    for (const p of [...arraySnap.docs, ...legacySnap.docs]) {
+        if (!projMap.has(p.id)) {
+            const pd = p.data();
+            projMap.set(p.id, {
+                id: p.id,
+                name: String(pd.name || "İsimsiz Proje"),
+                stage: resolveProjectStage(pd.stage, Boolean(pd.isComplete)),
+                agreedPayment: Number(pd.agreedPayment) || 0,
+            });
+        }
+    }
+
+    return {
+        contact,
+        linkedProjects: Array.from(projMap.values()),
+    };
+}
+
+export async function createContact(agent: AuthenticatedAgentContext, rawPayload: unknown) {
+    const parsed = createContactSchema.parse(rawPayload);
+    const db = getAdminDb();
+
+    const phonesInput: ContactPhone[] =
+        parsed.phones && parsed.phones.length > 0
+            ? parsed.phones.map((p, idx) => ({
+                  id: p.id || `phone_${idx + 1}`,
+                  number: p.number,
+                  label: p.label || "",
+                  isPrimary: Boolean(p.isPrimary),
+              }))
+            : parsed.phone
+              ? [{ id: "phone_1", number: parsed.phone, label: "", isPrimary: true }]
+              : [];
+    const normalizedPhones = normalizeContactPhones(phonesInput);
+    const primaryPhone =
+        normalizedPhones.find((p) => p.isPrimary)?.number || normalizedPhones[0]?.number || "";
+
+    const emailsInput: ContactEmail[] =
+        parsed.emails && parsed.emails.length > 0
+            ? parsed.emails.map((e, idx) => ({
+                  id: e.id || `email_${idx + 1}`,
+                  address: e.address,
+                  label: e.label || "",
+                  isPrimary: Boolean(e.isPrimary),
+                  receiveAutoMails: e.receiveAutoMails ?? true,
+              }))
+            : parsed.email
+              ? [{ id: "email_1", address: parsed.email, label: "", isPrimary: true, receiveAutoMails: true }]
+              : [];
+    const normalizedEmails = normalizeContactEmails(emailsInput);
+
+    const docData = {
+        type: parsed.type,
+        role: parsed.role,
+        name: parsed.name,
+        phone: primaryPhone,
+        phones: normalizedPhones,
+        emails: normalizedEmails,
+        address: parsed.address,
+        identityOrTaxNo: parsed.identityOrTaxNo,
+        taxOffice: parsed.type === "corporate" ? parsed.taxOffice : "",
+        authorizedPerson: parsed.type === "corporate" ? parsed.authorizedPerson : "",
+        notes: parsed.notes,
+        source: "hermes-agent",
+        lastModifiedBy: agentMeta(agent),
+        createdAt: FieldValue.serverTimestamp(),
+        updatedAt: FieldValue.serverTimestamp(),
+    };
+
+    const docRef = await db
+        .collection("users")
+        .doc(agent.ownerUid)
+        .collection("contacts")
+        .add(docData);
+
+    await writeAgentAuditLog(agent.ownerUid, {
+        tokenId: agent.tokenId,
+        tokenLabel: agent.tokenLabel,
+        action: "contact.create",
+        resource: "contacts",
+        resourceId: docRef.id,
+        summary: `Yeni kişi oluşturuldu: "${parsed.name}" (${parsed.type === "corporate" ? "Kurumsal" : "Bireysel"})`,
+        after: { id: docRef.id, name: parsed.name, type: parsed.type, role: parsed.role },
+    });
+
+    return {
+        id: docRef.id,
+        contact: mapAdminContactDoc(docRef.id, docData),
+    };
+}
+
+export async function updateContact(agent: AuthenticatedAgentContext, rawPayload: unknown) {
+    const parsed = updateContactSchema.parse(rawPayload);
+    const db = getAdminDb();
+    const docPath = `users/${agent.ownerUid}/contacts/${parsed.id}`;
+    const docRef = db.doc(docPath);
+    const snap = await docRef.get();
+    if (!snap.exists) throw new ResourceNotFoundError("Belirtilen kişi bulunamadı.");
+
+    const prev = snap.data() || {};
+
+    // Automatic pre-update backup snapshot
+    const revisionId = await saveAgentRevision({
+        ownerUid: agent.ownerUid,
+        entityType: "contact",
+        documentPath: docPath,
+        documentId: parsed.id,
+        projectId: null,
+        title: String(prev.name || "Kişi"),
+        summary: `Kişi kaydı güncellenmeden önce otomatik yedek alındı (${prev.type === "corporate" ? "Kurumsal" : "Bireysel"})`,
+        tokenId: agent.tokenId,
+        tokenLabel: agent.tokenLabel,
+        previousData: prev,
+    });
+
+    const nextType = parsed.type ?? resolveContactType(prev.type);
+    const updates: Record<string, unknown> = {
+        lastModifiedBy: agentMeta(agent),
+        updatedAt: FieldValue.serverTimestamp(),
+    };
+
+    if (parsed.name !== undefined) updates.name = parsed.name;
+    if (parsed.type !== undefined) {
+        updates.type = nextType;
+        if (nextType === "individual") {
+            updates.taxOffice = "";
+            updates.authorizedPerson = "";
+        }
+    }
+    if (parsed.role !== undefined) updates.role = parsed.role;
+
+    if (parsed.phones !== undefined) {
+        const normalizedPhones = normalizeContactPhones(
+            parsed.phones.map((p, idx) => ({
+                id: p.id || `phone_${idx + 1}`,
+                number: p.number,
+                label: p.label || "",
+                isPrimary: Boolean(p.isPrimary),
+            }))
+        );
+        updates.phones = normalizedPhones;
+        updates.phone =
+            normalizedPhones.find((p) => p.isPrimary)?.number || normalizedPhones[0]?.number || "";
+    } else if (parsed.phone !== undefined) {
+        const normalizedPhones = parsed.phone
+            ? [{ id: "phone_1", number: parsed.phone, label: "", isPrimary: true }]
+            : [];
+        updates.phones = normalizedPhones;
+        updates.phone = parsed.phone;
+    }
+
+    if (parsed.emails !== undefined) {
+        updates.emails = normalizeContactEmails(
+            parsed.emails.map((e, idx) => ({
+                id: e.id || `email_${idx + 1}`,
+                address: e.address,
+                label: e.label || "",
+                isPrimary: Boolean(e.isPrimary),
+                receiveAutoMails: e.receiveAutoMails ?? true,
+            }))
+        );
+    } else if (parsed.email !== undefined) {
+        updates.emails = [
+            { id: "email_1", address: parsed.email, label: "", isPrimary: true, receiveAutoMails: true },
+        ];
+    }
+
+    if (parsed.address !== undefined) updates.address = parsed.address;
+    if (parsed.identityOrTaxNo !== undefined) updates.identityOrTaxNo = parsed.identityOrTaxNo;
+    if (parsed.taxOffice !== undefined && nextType !== "individual") {
+        updates.taxOffice = parsed.taxOffice;
+    }
+    if (parsed.authorizedPerson !== undefined && nextType !== "individual") {
+        updates.authorizedPerson = parsed.authorizedPerson;
+    }
+    if (parsed.notes !== undefined) updates.notes = parsed.notes;
+
+    await docRef.update(updates);
+
+    // Sync contactNames on linked projects if name changed
+    if (parsed.name !== undefined) {
+        const projectsCol = db.collection("users").doc(agent.ownerUid).collection("projects");
+        const [arraySnap, legacySnap] = await Promise.all([
+            projectsCol.where("contactIds", "array-contains", parsed.id).get(),
+            projectsCol.where("contactId", "==", parsed.id).get(),
+        ]);
+        const seen = new Set<string>();
+        const batch = db.batch();
+        let hasUpdates = false;
+        for (const pDoc of [...arraySnap.docs, ...legacySnap.docs]) {
+            if (seen.has(pDoc.id)) continue;
+            seen.add(pDoc.id);
+            const pd = pDoc.data();
+            const ids = resolveProjectContactIdsRaw(pd);
+            const names = resolveProjectContactNamesRaw(pd);
+            const nextNames = ids.map((id, idx) => (id === parsed.id ? parsed.name! : names[idx] || ""));
+            batch.update(pDoc.ref, {
+                contactIds: ids,
+                contactNames: nextNames,
+                contactId: ids[0] || "",
+                contactName: nextNames[0] || "",
+            });
+            hasUpdates = true;
+        }
+        if (hasUpdates) {
+            await batch.commit();
+        }
+    }
+
+    await writeAgentAuditLog(agent.ownerUid, {
+        tokenId: agent.tokenId,
+        tokenLabel: agent.tokenLabel,
+        action: "contact.update",
+        resource: "contacts",
+        resourceId: parsed.id,
+        summary: `Kişi güncellendi: "${parsed.name ?? prev.name}" (Yedek alındı)`,
+        before: { name: prev.name, type: prev.type, role: prev.role },
+        after: cleanUndefined({
+            name: parsed.name ?? prev.name,
+            type: nextType,
+            role: parsed.role ?? prev.role,
+            revisionId,
+        }),
+    });
+
+    return {
+        id: parsed.id,
+        updatedFields: Object.keys(parsed).filter((k) => k !== "id"),
         backupRevisionId: revisionId,
     };
 }

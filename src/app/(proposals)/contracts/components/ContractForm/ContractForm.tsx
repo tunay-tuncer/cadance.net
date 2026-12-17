@@ -10,10 +10,17 @@ import {
   TbAlertTriangle,
   TbCheck,
   TbChevronDown,
+  TbUserCheck,
 } from "react-icons/tb";
 import CustomDatePicker from "@/components/ui/CustomDatePicker/CustomDatePicker";
 import { CADANCE_COMPANY_INFO } from "@/constants/companyInfo";
-import { ProjectItem } from "@/lib/fireabase/projectService";
+import { ProjectItem, resolveProjectContactIds } from "@/lib/fireabase/projectService";
+import {
+  ContactItem,
+  CONTACT_TYPE_LABELS,
+  getPrimaryEmail,
+  getPrimaryPhone,
+} from "@/types/contact";
 import {
   ContractClientInfo,
   ContractInstallment,
@@ -36,6 +43,8 @@ import styles from "./ContractForm.module.css";
 interface ContractFormProps {
   data: RenovationContractData;
   projects: ProjectItem[];
+  contacts?: ContactItem[];
+  onApplyContact?: (contact: ContactItem) => void;
   onChange: <K extends keyof RenovationContractData>(
     field: K,
     value: RenovationContractData[K]
@@ -63,6 +72,8 @@ interface ContractFormProps {
 export default function ContractForm({
   data,
   projects,
+  contacts = [],
+  onApplyContact,
   onChange,
   onClientChange,
   onAddScopeItem,
@@ -82,6 +93,40 @@ export default function ContractForm({
       !data.items[0].description.trim()
     );
   });
+  const [selectedContactId, setSelectedContactId] = useState<string>("");
+
+  const linkedProject = projects.find((p) => p.id === data.projectId) || null;
+  const projectLinkedContacts = linkedProject
+    ? resolveProjectContactIds(linkedProject)
+        .map((id) => contacts.find((c) => c.id === id))
+        .filter((c): c is ContactItem => Boolean(c))
+    : [];
+
+  const contactOptions: SelectOption[] = [
+    { value: "", label: "Kayıtlı kişiden doldur..." },
+    ...contacts.map((c) => {
+      const pPhone = getPrimaryPhone(c);
+      const pEmail = getPrimaryEmail(c);
+      return {
+        value: c.id,
+        label: c.name,
+        subtext: `${CONTACT_TYPE_LABELS[c.type]}${pPhone ? ` • ${pPhone}` : pEmail ? ` • ${pEmail}` : ""}`,
+      };
+    }),
+  ];
+
+  const matchedContactForChips =
+    contacts.find((c) => c.id === selectedContactId) ||
+    projectLinkedContacts.find((c) => c.name === data.client.name) ||
+    null;
+
+  const handlePickContact = (contactId: string) => {
+    setSelectedContactId(contactId);
+    const found = contacts.find((c) => c.id === contactId);
+    if (found && onApplyContact) {
+      onApplyContact(found);
+    }
+  };
 
   const handleAddItemClick = () => {
     onAddScopeItem();
@@ -164,6 +209,22 @@ export default function ContractForm({
                 if (matched && !data.projectName) {
                   onChange("projectName", matched.name);
                 }
+                const firstContactId = matched
+                  ? resolveProjectContactIds(matched)[0]
+                  : "";
+                if (
+                  firstContactId &&
+                  !data.client.name.trim() &&
+                  onApplyContact
+                ) {
+                  const matchedContact = contacts.find(
+                    (c) => c.id === firstContactId
+                  );
+                  if (matchedContact) {
+                    setSelectedContactId(matchedContact.id);
+                    onApplyContact(matchedContact);
+                  }
+                }
               }}
               placeholder="Projeye bağlı değil"
               ariaLabel="Bağlı proje seç"
@@ -245,6 +306,38 @@ export default function ContractForm({
           <span className={styles.groupLabel}>
             {toTrUpper("İşveren & Taşınmaz Bilgileri")}
           </span>
+
+          {projectLinkedContacts.length > 0 && onApplyContact && (
+            <div className={styles.emailChipsRow}>
+              {projectLinkedContacts.map((pc) => (
+                <button
+                  key={pc.id}
+                  type="button"
+                  onClick={() => {
+                    setSelectedContactId(pc.id);
+                    onApplyContact(pc);
+                  }}
+                  className={styles.sameAddressBtn}
+                  title={`Projenin bağlı kişisini forma aktar: ${pc.name}`}
+                >
+                  <TbUserCheck size={13} />
+                  <span>{pc.name}</span>
+                </button>
+              ))}
+            </div>
+          )}
+
+          {contacts.length > 0 && onApplyContact && (
+            <div className={styles.field}>
+              <CustomSelect
+                options={contactOptions}
+                value={selectedContactId}
+                onChange={handlePickContact}
+                placeholder="Kayıtlı kişiden doldur..."
+                ariaLabel="Kayıtlı kişiden işveren bilgilerini doldur"
+              />
+            </div>
+          )}
 
           <div className={styles.radioGroup}>
             <label
@@ -366,6 +459,26 @@ export default function ContractForm({
                 placeholder="05XX XXX XX XX"
                 className={styles.input}
               />
+              {matchedContactForChips && matchedContactForChips.phones.length > 1 && (
+                <div className={styles.emailChipsRow}>
+                  {matchedContactForChips.phones.map((ph) => (
+                    <button
+                      key={ph.id}
+                      type="button"
+                      onClick={() => onClientChange("phone", ph.number)}
+                      className={`${styles.emailChipBtn} ${
+                        data.client.phone === ph.number
+                          ? styles.emailChipBtnActive
+                          : ""
+                      }`}
+                      title={ph.label ? `${ph.label}: ${ph.number}` : ph.number}
+                    >
+                      {ph.label ? `${ph.label}: ` : ""}
+                      {ph.number}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
 
             <div className={styles.field}>
@@ -379,6 +492,26 @@ export default function ContractForm({
                 placeholder="ornek@mail.com"
                 className={styles.input}
               />
+              {matchedContactForChips && matchedContactForChips.emails.length > 1 && (
+                <div className={styles.emailChipsRow}>
+                  {matchedContactForChips.emails.map((em) => (
+                    <button
+                      key={em.id}
+                      type="button"
+                      onClick={() => onClientChange("email", em.address)}
+                      className={`${styles.emailChipBtn} ${
+                        data.client.email === em.address
+                          ? styles.emailChipBtnActive
+                          : ""
+                      }`}
+                      title={em.label ? `${em.label}: ${em.address}` : em.address}
+                    >
+                      {em.label ? `${em.label}: ` : ""}
+                      {em.address}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
 

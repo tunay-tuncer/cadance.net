@@ -6,8 +6,14 @@ import { useSearchParams } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
 import {
     ProjectItem,
+    resolveProjectContactIds,
     subscribeToUserProjects,
 } from "@/lib/fireabase/projectService";
+import {
+    ContactItem,
+    contactToProposalClient,
+} from "@/types/contact";
+import { subscribeToUserContacts } from "@/lib/fireabase/contactService";
 import {
     ProjectInvoiceRecord,
     ProposalStatus,
@@ -56,29 +62,35 @@ const InvoiceViewer = dynamic(() => import("../invoicePDF/InvoiceViewer"), {
 
 const createBlankInvoiceData = (
     project: ProjectItem | null,
-    nextIndex: number = 1
-): InvoiceData => ({
-    documentTitle: project?.name
-        ? `${project.name} Teklifi`
-        : "Mimari Tasarım ve Uygulama Teklifi",
-    invoiceNumber: `TEK-${new Date().getFullYear()}-${String(nextIndex).padStart(3, "0")}`,
-    issueDate: new Date().toISOString().split("T")[0],
-    clientName: "",
-    clientEmail: "",
-    clientAddress: "",
-    isBilled: Boolean(project?.isBilled),
-    showOnlyTotal: false,
-    items: [
-        {
-            id: "1",
-            itemNumber: "01",
-            title: "",
-            description: "",
-            price: "",
-        },
-    ],
-    notes: initialInvoiceData.notes,
-});
+    nextIndex: number = 1,
+    linkedContact?: ContactItem | null
+): InvoiceData => {
+    const contactFields = linkedContact
+        ? contactToProposalClient(linkedContact)
+        : { clientName: "", clientEmail: "", clientAddress: "" };
+    return {
+        documentTitle: project?.name
+            ? `${project.name} Teklifi`
+            : "Mimari Tasarım ve Uygulama Teklifi",
+        invoiceNumber: `TEK-${new Date().getFullYear()}-${String(nextIndex).padStart(3, "0")}`,
+        issueDate: new Date().toISOString().split("T")[0],
+        clientName: contactFields.clientName,
+        clientEmail: contactFields.clientEmail,
+        clientAddress: contactFields.clientAddress,
+        isBilled: Boolean(project?.isBilled),
+        showOnlyTotal: false,
+        items: [
+            {
+                id: "1",
+                itemNumber: "01",
+                title: "",
+                description: "",
+                price: "",
+            },
+        ],
+        notes: initialInvoiceData.notes,
+    };
+};
 
 export default function InvoiceBuilder() {
     const { user } = useAuth();
@@ -86,8 +98,9 @@ export default function InvoiceBuilder() {
     const urlProjectId = searchParams.get("projectId");
     const urlInvoiceId = searchParams.get("invoiceId");
 
-    // 1. Projects State
+    // 1. Projects & Contacts State
     const [projects, setProjects] = useState<ProjectItem[]>([]);
+    const [contacts, setContacts] = useState<ContactItem[]>([]);
     const [selectedProjectId, setSelectedProjectId] = useState<string>("");
     const [projectsLoading, setProjectsLoading] = useState<boolean>(true);
 
@@ -143,6 +156,18 @@ export default function InvoiceBuilder() {
 
         return () => unsubscribe();
     }, [user?.uid, urlProjectId]);
+
+    // Subscribe to User Contacts
+    useEffect(() => {
+        if (!user?.uid) {
+            setContacts([]);
+            return;
+        }
+        const unsub = subscribeToUserContacts(user.uid, (fetched) => {
+            setContacts(fetched);
+        });
+        return () => unsub();
+    }, [user?.uid]);
 
     // Subscribe to Proposals of the Selected Project
     useEffect(() => {
@@ -223,10 +248,20 @@ export default function InvoiceBuilder() {
         };
     }, [user?.uid, selectedProjectId]);
 
-    // Currently selected project object
+    // Currently selected project object & its linked contact
     const selectedProject = useMemo(() => {
         return projects.find((p) => p.id === selectedProjectId) || null;
     }, [projects, selectedProjectId]);
+
+    const selectedProjectContacts = useMemo(() => {
+        if (!selectedProject) return [];
+        const ids = resolveProjectContactIds(selectedProject);
+        return ids
+            .map((id) => contacts.find((c) => c.id === id))
+            .filter((c): c is ContactItem => Boolean(c));
+    }, [contacts, selectedProject]);
+
+    const selectedProjectContact = selectedProjectContacts[0] || null;
 
     // Auto-load latest proposal or initialize defaults when project changes
     const previousProjectIdRef = useRef<string>("");
@@ -314,16 +349,25 @@ export default function InvoiceBuilder() {
                 }
                 setHasUnsavedChanges(false);
             } else {
-                // Initialize clean blank invoice customized with project name (no sample client details)
+                // Initialize clean blank invoice customized with project name & linked contact
                 setSelectedInvoiceId(null);
                 const defaultName = `${selectedProject?.name || "Proje"} - Teklif 1`;
                 setActiveProposalName(defaultName);
                 setActiveProposalStatus("draft");
-                setInvoiceData(createBlankInvoiceData(selectedProject, 1));
+                setInvoiceData(
+                    createBlankInvoiceData(selectedProject, 1, selectedProjectContact)
+                );
                 setHasUnsavedChanges(false);
             }
         }
-    }, [selectedProjectId, invoicesLoadedProjectId, invoices, selectedProject, urlInvoiceId]);
+    }, [
+        selectedProjectId,
+        invoicesLoadedProjectId,
+        invoices,
+        selectedProject,
+        selectedProjectContact,
+        urlInvoiceId,
+    ]);
 
     // Debounce PDF re-render so typing smoothly batches changes instead of rebuilding on every keystroke
     useEffect(() => {
@@ -436,8 +480,21 @@ export default function InvoiceBuilder() {
         const newName = `${selectedProject?.name || "Proje"} - Teklif ${nextIndex}`;
         setActiveProposalName(newName);
         setActiveProposalStatus("draft");
-        setInvoiceData(createBlankInvoiceData(selectedProject, nextIndex));
+        setInvoiceData(
+            createBlankInvoiceData(selectedProject, nextIndex, selectedProjectContact)
+        );
         setHasUnsavedChanges(false);
+    };
+
+    const handleApplyContact = (contact: ContactItem) => {
+        const mapped = contactToProposalClient(contact);
+        setInvoiceData((prev) => ({
+            ...prev,
+            clientName: mapped.clientName,
+            clientEmail: mapped.clientEmail,
+            clientAddress: mapped.clientAddress,
+        }));
+        setHasUnsavedChanges(true);
     };
 
     // 3. Save / Update Proposal
@@ -729,6 +786,9 @@ export default function InvoiceBuilder() {
                 {/* Component 1: Form Inputs */}
                 <InvoiceForm
                     data={invoiceData}
+                    contacts={contacts}
+                    projectLinkedContacts={selectedProjectContacts}
+                    onApplyContact={handleApplyContact}
                     onChange={handleFieldChange}
                     onAddItem={handleAddItem}
                     onDeleteItem={handleDeleteItem}

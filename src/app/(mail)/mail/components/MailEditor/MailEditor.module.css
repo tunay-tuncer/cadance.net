@@ -319,6 +319,87 @@
     white-space: nowrap;
 }
 
+.ccToggleBtn {
+    padding: 0.2rem 0.55rem;
+    border-radius: 6px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    background: rgba(255, 255, 255, 0.04);
+    color: #a1a1aa;
+    font-size: 0.68rem;
+    font-weight: 600;
+    font-family: inherit;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+.ccToggleBtn:hover {
+    background: rgba(255, 255, 255, 0.09);
+    color: #f4f4f5;
+}
+
+.contactPickerBlock {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+}
+
+.contactChipsRow {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.32rem;
+    margin-top: 0.15rem;
+}
+
+.contactQuickChip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.28rem;
+    padding: 0.22rem 0.58rem;
+    border-radius: 999px;
+    border: 1px solid rgba(41, 114, 245, 0.3);
+    background: rgba(41, 114, 245, 0.1);
+    color: #93c5fd;
+    font-size: 0.7rem;
+    font-weight: 600;
+    font-family: inherit;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+.contactQuickChip:hover,
+.contactQuickChipActive {
+    background: rgba(41, 114, 245, 0.22);
+    border-color: rgba(41, 114, 245, 0.55);
+    color: #ffffff;
+}
+
+.emailChip {
+    padding: 0.14rem 0.45rem;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    background: rgba(255, 255, 255, 0.04);
+    color: #a1a1aa;
+    font-size: 0.66rem;
+    font-family: inherit;
+    cursor: pointer;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    transition: all 0.15s ease;
+}
+
+.emailChip:hover {
+    background: rgba(255, 255, 255, 0.1);
+    color: #f4f4f5;
+}
+
+.emailChipActive {
+    background: rgba(41, 114, 245, 0.18);
+    border-color: rgba(41, 114, 245, 0.45);
+    color: #93c5fd;
+}
+
 .btnOptionAction:hover {
     background: var(--accent, #2972f5);
     border-color: var(--accent, #2972f5);
